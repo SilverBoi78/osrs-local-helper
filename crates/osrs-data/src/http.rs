@@ -24,7 +24,7 @@ pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(
 ) -> crate::Result<T> {
     use crate::DataError;
 
-    let resp = req.send().await.map_err(DataError::Network)?;
+    let resp = req.send().await.map_err(DataError::network)?;
     let url = resp.url().to_string();
     let status = resp.status();
     if !status.is_success() {
@@ -33,6 +33,6 @@ pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(
             status: status.as_u16(),
         });
     }
-    let bytes = resp.bytes().await.map_err(DataError::Network)?;
+    let bytes = resp.bytes().await.map_err(DataError::network)?;
     serde_json::from_slice(&bytes).map_err(|source| DataError::Decode { url, source })
 }

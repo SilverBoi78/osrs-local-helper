@@ -17,6 +17,10 @@ fn message(err: &dyn std::error::Error) -> String {
     let mut text = err.to_string();
     let mut source = err.source();
     while let Some(cause) = source {
+        // Below this point it's transport detail players can't act on.
+        if cause.is::<osrs_data::reqwest::Error>() {
+            break;
+        }
         let cause_text = cause.to_string();
         if !text.contains(&cause_text) {
             text.push_str(": ");

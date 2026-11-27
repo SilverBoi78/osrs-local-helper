@@ -15,8 +15,12 @@ pub enum DataError {
     #[error("request to {url} failed with status {status}")]
     Status { url: String, status: u16 },
 
-    #[error("could not reach {0}")]
-    Network(#[source] reqwest::Error),
+    #[error("couldn't reach {host}. Check your internet connection")]
+    Network {
+        host: String,
+        #[source]
+        source: reqwest::Error,
+    },
 
     #[error("unexpected response from {url}")]
     Decode {
@@ -27,11 +31,20 @@ pub enum DataError {
 }
 
 impl DataError {
+    pub(crate) fn network(source: reqwest::Error) -> Self {
+        let host = source
+            .url()
+            .and_then(|u| u.host_str())
+            .unwrap_or("the server")
+            .to_string();
+        DataError::Network { host, source }
+    }
+
     /// True when the failure is about connectivity or the remote service,
     /// so falling back to cached data makes sense.
     pub fn is_transient(&self) -> bool {
         match self {
-            DataError::Network(_) => true,
+            DataError::Network { .. } => true,
             DataError::Status { status, .. } => *status == 429 || *status >= 500,
             _ => false,
         }

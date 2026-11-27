@@ -130,16 +130,19 @@ impl PricesClient {
 }
 
 /// Rank items by how well their name matches `query`: exact match first,
-/// then prefix, then word prefix, then substring; shorter names win ties.
+/// then prefix, then every query word starting a name word in order (so
+/// "nat rune" finds "Nature rune"), then substring. Shorter names win ties.
 pub fn search_items<'a>(
     items: &'a [ItemMapping],
     query: &str,
     limit: usize,
 ) -> Vec<&'a ItemMapping> {
     let q = query.trim().to_lowercase();
-    if q.is_empty() {
+    let q_words: Vec<&str> = q.split_whitespace().collect();
+    if q_words.is_empty() {
         return Vec::new();
     }
+    let q = q_words.join(" ");
     let mut scored: Vec<(u8, &ItemMapping)> = items
         .iter()
         .filter_map(|item| {
@@ -148,7 +151,7 @@ pub fn search_items<'a>(
                 0
             } else if name.starts_with(&q) {
                 1
-            } else if name.split([' ', '(', '-']).any(|w| w.starts_with(&q)) {
+            } else if words_match_in_order(&name, &q_words) {
                 2
             } else if name.contains(&q) {
                 3
@@ -161,9 +164,25 @@ pub fn search_items<'a>(
     scored.sort_by(|a, b| {
         a.0.cmp(&b.0)
             .then(a.1.name.len().cmp(&b.1.name.len()))
+            // Potions: "Saradomin brew(4)" before "(3)", "(2)", "(1)".
+            .then_with(|| dose(&b.1.name).cmp(&dose(&a.1.name)))
             .then_with(|| a.1.name.cmp(&b.1.name))
     });
     scored.into_iter().take(limit).map(|(_, i)| i).collect()
+}
+
+/// The dose in a name like "Prayer potion(4)", if any.
+fn dose(name: &str) -> Option<u8> {
+    let inner = name.strip_suffix(')')?.rsplit_once('(')?.1;
+    inner.parse().ok()
+}
+
+/// True when each query word is the start of a later word in `name`.
+fn words_match_in_order(name: &str, query_words: &[&str]) -> bool {
+    let mut name_words = name.split([' ', '(', ')', '-']).filter(|w| !w.is_empty());
+    query_words
+        .iter()
+        .all(|q| name_words.any(|w| w.starts_with(q)))
 }
 
 #[cfg(test)]
@@ -199,5 +218,21 @@ mod tests {
         assert_eq!(names, vec![3, 1, 2]);
         assert_eq!(search_items(&items, "whip", 1)[0].id, 3);
         assert!(search_items(&items, "   ", 10).is_empty());
+    }
+
+    #[test]
+    fn search_handles_shorthand_words() {
+        let items = vec![
+            item(561, "Nature rune"),
+            item(2, "Rune platebody"),
+            item(5, "Saradomin brew(1)"),
+            item(3, "Saradomin brew(4)"),
+            item(4, "Super restore(4)"),
+        ];
+        assert_eq!(search_items(&items, "nat rune", 5)[0].id, 561);
+        assert_eq!(search_items(&items, "  sara   brew ", 5)[0].id, 3);
+        assert_eq!(search_items(&items, "sup res", 5)[0].id, 4);
+        // Word order matters, so this doesn't match "Nature rune".
+        assert!(search_items(&items, "rune nat", 5).is_empty());
     }
 }
