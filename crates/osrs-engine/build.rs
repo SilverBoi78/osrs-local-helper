@@ -18,11 +18,12 @@ fn main() {
     for path in &files {
         println!("cargo:rerun-if-changed={}", path.display());
         let id = path.file_stem().unwrap().to_string_lossy();
-        let full = path.canonicalize().unwrap();
+        // CARGO_MANIFEST_DIR is already absolute. Don't canonicalize: on
+        // Windows that turns paths into `\\?\C:\...` form.
         writeln!(
             code,
             "    ({id:?}, include_str!({:?})),",
-            full.display().to_string()
+            path.display().to_string()
         )
         .unwrap();
     }
