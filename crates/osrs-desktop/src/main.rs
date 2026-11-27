@@ -37,6 +37,9 @@ fn main() {
             commands::wiki_guides_info,
             commands::update_wiki_guides,
             commands::set_members,
+            commands::chat_status,
+            commands::chat_send,
+            commands::chat_reset,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSRS Local Helper");

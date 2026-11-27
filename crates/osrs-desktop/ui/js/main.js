@@ -4,6 +4,7 @@ import { icons } from "./icons.js";
 import { onboarding } from "./views/onboarding.js";
 import { overview } from "./views/overview.js";
 import { money } from "./views/money.js";
+import { chat } from "./views/chat.js";
 import { prices } from "./views/prices.js";
 import { settings } from "./views/settings.js";
 
@@ -11,6 +12,7 @@ const app = document.getElementById("app");
 
 const routes = {
   overview: { label: "Overview", icon: icons.home, view: overview },
+  chat: { label: "Ask", icon: icons.chat, view: chat },
   money: { label: "Money", icon: icons.trend, view: money },
   prices: { label: "Prices", icon: icons.coins, view: prices },
   settings: { label: "Settings", icon: icons.sliders, view: settings },
@@ -23,6 +25,7 @@ const ctx = {
   servers: null,
   lastItemId: null,
   money: null,
+  chat: null,
   navigate,
   updateSidebar,
   rescanModels,

@@ -1,0 +1,1060 @@
+//! The tools a local model can call, the system prompt, and slash commands.
+//!
+//! Each tool returns compact JSON with plain field names, so a small model
+//! can read it, and only numbers the engine worked out. The same tools back
+//! the slash commands (`/money`, `/price`, `/player`), which skip the model
+//! entirely.
+
+use osrs_data::DataError;
+use osrs_engine::GeTax;
+use osrs_engine::money::{self, Check, Checked, Evaluation, Filter, Intensity, Source, Status};
+use osrs_llm::{ToolOutput, ToolSpec, Toolbox};
+use osrs_store::{Hub, Refresh, StoreError, describe_age, now};
+use serde_json::{Map, Value, json};
+
+use crate::format::gp;
+use crate::money as money_feature;
+
+/// Tools bound to one player's account.
+pub struct Assistant<'a> {
+    hub: &'a Hub,
+    /// The player's own name, from settings.
+    player: Option<String>,
+    members: bool,
+    /// Also consider the wiki guides imported on this computer.
+    include_wiki: bool,
+}
+
+impl<'a> Assistant<'a> {
+    pub fn new(hub: &'a Hub, player: Option<String>, members: bool) -> Self {
+        Self {
+            hub,
+            player: player.filter(|p| !p.trim().is_empty()),
+            members,
+            include_wiki: true,
+        }
+    }
+
+    fn own_name(&self) -> Result<&str, String> {
+        self.player.as_deref().ok_or_else(|| {
+            "No player is set. Ask the user for their RuneScape name; they can set it in Settings."
+                .to_string()
+        })
+    }
+}
+
+fn store_message(err: &StoreError, name: &str) -> String {
+    match err {
+        StoreError::Data(DataError::PlayerNotFound(_)) => {
+            format!("No player called \"{name}\" is on the hiscores.")
+        }
+        StoreError::Data(DataError::InvalidName(_)) => {
+            format!("\"{name}\" isn't a valid RuneScape name.")
+        }
+        other => format!("Couldn't get the data: {other}"),
+    }
+}
+
+impl Toolbox for Assistant<'_> {
+    fn specs(&self) -> Vec<ToolSpec> {
+        specs()
+    }
+
+    async fn call(&self, name: &str, args: Value) -> Result<ToolOutput, String> {
+        match name {
+            "get_player" => self.get_player(&args).await,
+            "money_methods" => self.money_methods(&args).await,
+            "price_lookup" => self.price_lookup(&args).await,
+            "item_info" => self.item_info(&args).await,
+            "check_requirements" => self.check_requirements(&args).await,
+            "wiki_search" => self.wiki_search(&args).await,
+            other => Err(format!("unknown tool {other}")),
+        }
+    }
+}
+
+/// The tool definitions. Descriptions are short and concrete: small models
+/// pick tools by them.
+pub fn specs() -> Vec<ToolSpec> {
+    vec![
+        ToolSpec::new(
+            "get_player",
+            "Look up a player on the official hiscores: skill levels, combat level, total level, quest \
+             progress and boss kill counts. Leave name empty for the user's own account, or pass any \
+             other player's RuneScape name.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Another player's RuneScape name, e.g. \"Lynx Titan\". Omit for the user."}
+                }
+            }),
+        ),
+        ToolSpec::new(
+            "money_methods",
+            "List the best money-making methods the user can do right now, with GP per hour at live \
+             Grand Exchange prices, plus methods they are close to unlocking.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "afk": {"type": "boolean", "description": "Only low-effort, AFK-friendly methods."},
+                    "f2p": {"type": "boolean", "description": "Only free-to-play methods."},
+                    "min_gp_per_hour": {"type": "integer", "minimum": 0, "description": "Only methods earning at least this much GP per hour."},
+                    "category": {"type": "string", "enum": ["Combat", "Skilling", "Processing", "Collecting"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "How many to return (default 5)."}
+                }
+            }),
+        ),
+        ToolSpec::new(
+            "price_lookup",
+            "Get the live Grand Exchange price of an item: instant buy and sell price, flip margin after \
+             tax, hourly trade volume and buy limit.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "item": {"type": "string", "description": "Item name, e.g. \"abyssal whip\" or \"nature rune\"."}
+                },
+                "required": ["item"]
+            }),
+        ),
+        ToolSpec::new(
+            "item_info",
+            "Get facts about an item: examine text, members only or not, high and low alchemy values, \
+             high alchemy profit, GE buy limit and wiki link.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "item": {"type": "string", "description": "Item name."}
+                },
+                "required": ["item"]
+            }),
+        ),
+        ToolSpec::new(
+            "check_requirements",
+            "Check whether the user can do one money-making activity, such as Barrows, Vorkath, Zulrah, \
+             catching anglerfish or crafting blood runes: which skill, quest and diary requirements they \
+             meet or miss, their current levels, and the GP per hour it makes.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "method": {"type": "string", "description": "The activity, e.g. \"Vorkath\", \"Barrows\" or \"blood runes\"."}
+                },
+                "required": ["method"]
+            }),
+        ),
+        ToolSpec::new(
+            "wiki_search",
+            "Search the Old School RuneScape Wiki for anything else: quests, bosses, monsters, locations, \
+             game mechanics. Returns page titles, links and a short summary.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "What to search for."}
+                },
+                "required": ["query"]
+            }),
+        ),
+    ]
+}
+
+fn str_arg<'v>(args: &'v Value, key: &str) -> Option<&'v str> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn intensity_name(i: Intensity) -> &'static str {
+    match i {
+        Intensity::Low => "low effort",
+        Intensity::Moderate => "moderate effort",
+        Intensity::High => "high effort",
+    }
+}
+
+fn requirement_json(c: &Checked) -> Value {
+    let mut out = Map::new();
+    out.insert("requirement".into(), c.label.clone().into());
+    match &c.check {
+        Check::Met => {
+            out.insert("state".into(), "met".into());
+        }
+        Check::Unmet { missing, .. } => {
+            out.insert("state".into(), "not met".into());
+            out.insert("missing".into(), missing.clone().into());
+        }
+        Check::Unknown { reason } => {
+            out.insert("state".into(), "unknown".into());
+            out.insert("reason".into(), reason.clone().into());
+        }
+    }
+    Value::Object(out)
+}
+
+fn method_json(e: &Evaluation) -> Map<String, Value> {
+    let mut out = Map::new();
+    out.insert("name".into(), e.method.name.clone().into());
+    if let Some(gp) = e.gp_per_hour() {
+        out.insert("gp_per_hour".into(), gp.into());
+    }
+    out.insert("effort".into(), intensity_name(e.method.intensity).into());
+    out.insert("category".into(), e.method.category.clone().into());
+    if !e.warnings.is_empty() {
+        out.insert("warnings".into(), json!(e.warnings));
+    }
+    out.insert("wiki".into(), e.method.wiki.clone().into());
+    out
+}
+
+impl Assistant<'_> {
+    async fn get_player(&self, args: &Value) -> Result<ToolOutput, String> {
+        let own = self.player.as_deref();
+        let name = match str_arg(args, "name") {
+            Some(n) => n,
+            None => self.own_name()?,
+        };
+        let is_self = own.is_some_and(|o| o.eq_ignore_ascii_case(name));
+        let player = self
+            .hub
+            .player(name, Refresh::IfStale)
+            .await
+            .map_err(|e| store_message(&e, name))?;
+        let sync = self
+            .hub
+            .wikisync(name, Refresh::IfStale)
+            .await
+            .ok()
+            .and_then(|f| f.value);
+        let members = if is_self { self.members } else { true };
+        let account = money::Account::new(&player.value, sync.as_ref(), members);
+
+        let mut levels = Map::new();
+        let mut unranked = Vec::new();
+        for skill in player.value.skills.iter().filter(|s| s.name != "Overall") {
+            match account.level(&skill.name) {
+                Some(level) => {
+                    levels.insert(skill.name.clone(), level.into());
+                }
+                None => unranked.push(skill.name.clone()),
+            }
+        }
+        let mut out = Map::new();
+        out.insert("name".into(), player.value.name.clone().into());
+        out.insert("combat_level".into(), account.combat.value.into());
+        if !account.combat.exact {
+            out.insert(
+                "combat_level_note".into(),
+                "estimated: some combat skills aren't ranked".into(),
+            );
+        }
+        if let Some(total) = player.value.overall().and_then(|o| o.level) {
+            out.insert("total_level".into(), total.into());
+        }
+        out.insert("levels".into(), Value::Object(levels));
+        if !unranked.is_empty() {
+            out.insert("unknown_levels".into(), json!(unranked));
+        }
+        if is_self {
+            out.insert(
+                "membership".into(),
+                if self.members {
+                    "member"
+                } else {
+                    "free-to-play"
+                }
+                .into(),
+            );
+        }
+        match &sync {
+            Some(sync) => {
+                let done = sync
+                    .quests
+                    .values()
+                    .filter(|q| **q == osrs_data::QuestState::Done)
+                    .count();
+                let started = sync
+                    .quests
+                    .values()
+                    .filter(|q| **q == osrs_data::QuestState::Started)
+                    .count();
+                out.insert(
+                    "quests".into(),
+                    json!({"completed": done, "in_progress": started, "source": "WikiSync"}),
+                );
+            }
+            None => {
+                out.insert(
+                    "quests".into(),
+                    "unknown: this player doesn't share quest data through WikiSync".into(),
+                );
+            }
+        }
+        let mut kills: Vec<_> = player
+            .value
+            .ranked_activities()
+            .filter_map(|a| Some((a.name.clone(), a.score?)))
+            .collect();
+        kills.sort_by_key(|k| std::cmp::Reverse(k.1));
+        if !kills.is_empty() {
+            let map: Map<String, Value> = kills
+                .into_iter()
+                .take(20)
+                .map(|(n, s)| (n, s.into()))
+                .collect();
+            out.insert("kill_counts_and_activities".into(), Value::Object(map));
+        }
+        out.insert(
+            "updated".into(),
+            describe_age(player.fetched_at, now()).into(),
+        );
+        let total = player
+            .value
+            .overall()
+            .and_then(|o| o.level)
+            .map(|t| format!(" · total {t}"))
+            .unwrap_or_default();
+        Ok(ToolOutput {
+            summary: format!(
+                "{} · combat {}{total}",
+                player.value.name, account.combat.value
+            ),
+            content: Value::Object(out),
+        })
+    }
+
+    async fn money_methods(&self, args: &Value) -> Result<ToolOutput, String> {
+        let name = self.own_name()?;
+        let f2p = args.get("f2p").and_then(Value::as_bool).unwrap_or(false);
+        let members = self.members && !f2p;
+        let data =
+            money_feature::load(self.hub, name, members, Refresh::IfStale, self.include_wiki)
+                .await
+                .map_err(|e| store_message(&e, name))?;
+        let filter = Filter {
+            max_intensity: args
+                .get("afk")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                .then_some(Intensity::Low),
+            min_gp_per_hour: args.get("min_gp_per_hour").and_then(Value::as_i64),
+        };
+        let category = str_arg(args, "category");
+        let methods: Vec<_> = data
+            .methods
+            .into_iter()
+            .filter(|m| category.is_none_or(|c| m.category.eq_ignore_ascii_case(c)))
+            .collect();
+        let report = money::rank(
+            &methods,
+            &data.account,
+            &data.prices,
+            &GeTax::default(),
+            &filter,
+        );
+        let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(5) as usize;
+
+        let available: Vec<Value> = report
+            .available
+            .iter()
+            .take(limit)
+            .map(|e| {
+                let mut m = method_json(e);
+                m.insert("why".into(), e.why.clone().into());
+                Value::Object(m)
+            })
+            .collect();
+        let unconfirmed: Vec<Value> = report
+            .unconfirmed
+            .iter()
+            .take(3)
+            .map(|e| {
+                let mut m = method_json(e);
+                let unknown: Vec<&str> = e
+                    .requirements
+                    .iter()
+                    .filter(|c| matches!(c.check, Check::Unknown { .. }))
+                    .map(|c| c.label.as_str())
+                    .collect();
+                m.insert("cannot_confirm".into(), json!(unknown));
+                Value::Object(m)
+            })
+            .collect();
+        let nearly: Vec<Value> = report
+            .nearly
+            .iter()
+            .take(3)
+            .map(|e| {
+                let mut m = method_json(e);
+                if let Some(n) = &e.nearly {
+                    m.insert("still_needs".into(), n.clone().into());
+                }
+                Value::Object(m)
+            })
+            .collect();
+
+        let summary = match report.available.first() {
+            Some(best) => format!(
+                "{} methods · best: {} {}/hr",
+                report.available.len(),
+                best.method.name,
+                gp(best.gp_per_hour().unwrap_or_default())
+            ),
+            None => "No methods matched".to_string(),
+        };
+        let mut out = Map::new();
+        out.insert("player".into(), data.player.value.name.clone().into());
+        out.insert("available_now".into(), Value::Array(available));
+        if !unconfirmed.is_empty() {
+            out.insert("possible_but_unconfirmed".into(), Value::Array(unconfirmed));
+        }
+        if !nearly.is_empty() {
+            out.insert("almost_unlocked".into(), Value::Array(nearly));
+        }
+        out.insert(
+            "prices_updated".into(),
+            describe_age(data.prices_fetched_at, now()).into(),
+        );
+        if data.sync.is_none() {
+            out.insert(
+                "note".into(),
+                "Quest requirements can't be checked because the player doesn't use WikiSync."
+                    .into(),
+            );
+        }
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
+    async fn find_item(
+        &self,
+        query: &str,
+    ) -> Result<(osrs_data::ItemMapping, Vec<String>), String> {
+        let found = self
+            .hub
+            .search_items(query, 4)
+            .await
+            .map_err(|e| format!("Couldn't load the item list: {e}"))?;
+        let mut found = found.into_iter();
+        let Some(best) = found.next() else {
+            return Err(format!("No tradeable item matches \"{query}\"."));
+        };
+        let others = if best.name.eq_ignore_ascii_case(query) {
+            Vec::new()
+        } else {
+            found.map(|i| i.name).collect()
+        };
+        Ok((best, others))
+    }
+
+    async fn price_lookup(&self, args: &Value) -> Result<ToolOutput, String> {
+        let query = str_arg(args, "item").ok_or("missing item")?;
+        let (item, others) = self.find_item(query).await?;
+        let view = self
+            .hub
+            .price(item.id, Refresh::IfStale)
+            .await
+            .map_err(|e| format!("Couldn't get prices: {e}"))?;
+        let mut out = Map::new();
+        out.insert("item".into(), item.name.clone().into());
+        let buy = view.latest.and_then(|l| l.high);
+        let sell = view.latest.and_then(|l| l.low);
+        match buy {
+            Some(b) => out.insert("instant_buy_price".into(), b.into()),
+            None => out.insert("instant_buy_price".into(), "unknown".into()),
+        };
+        match sell {
+            Some(s) => out.insert("instant_sell_price".into(), s.into()),
+            None => out.insert("instant_sell_price".into(), "unknown".into()),
+        };
+        if let (Some(buy), Some(sell)) = (buy, sell) {
+            // A flip buys at the low price and sells at the high one.
+            out.insert(
+                "flip_margin_after_tax".into(),
+                GeTax::default().margin(sell, buy).into(),
+            );
+        }
+        if let Some(hour) = view.hour {
+            out.insert("traded_last_hour".into(), hour.total_volume().into());
+        }
+        if let Some(limit) = item.limit {
+            out.insert("buy_limit_per_4_hours".into(), limit.into());
+        }
+        out.insert(
+            "updated".into(),
+            describe_age(view.latest_fetched_at, now()).into(),
+        );
+        out.insert("wiki".into(), item.wiki_url().into());
+        if !others.is_empty() {
+            out.insert("other_matches".into(), json!(others));
+        }
+        let summary = match buy {
+            Some(b) => format!("{} · {}", item.name, gp(b as i64)),
+            None => format!("{} · no recent trades", item.name),
+        };
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
+    async fn item_info(&self, args: &Value) -> Result<ToolOutput, String> {
+        let query = str_arg(args, "item").ok_or("missing item")?;
+        let (item, others) = self.find_item(query).await?;
+        let mut out = Map::new();
+        out.insert("item".into(), item.name.clone().into());
+        if let Some(examine) = &item.examine {
+            out.insert("examine".into(), examine.clone().into());
+        }
+        out.insert("members_only".into(), item.members.into());
+        if let Some(v) = item.highalch {
+            out.insert("high_alch_value".into(), v.into());
+        }
+        if let Some(v) = item.lowalch {
+            out.insert("low_alch_value".into(), v.into());
+        }
+        if let Some(limit) = item.limit {
+            out.insert("buy_limit_per_4_hours".into(), limit.into());
+        }
+        // High alchemy profit: alch value minus the item and a nature rune.
+        if let Some(high_alch) = item.highalch
+            && let Ok(view) = self.hub.price(item.id, Refresh::IfStale).await
+            && let Some(buy) = view.latest.and_then(|l| l.high)
+            && let Some(nature) = self.nature_rune_price().await
+        {
+            out.insert(
+                "high_alch_profit".into(),
+                (high_alch as i64 - buy as i64 - nature as i64).into(),
+            );
+            out.insert("instant_buy_price".into(), buy.into());
+            out.insert("nature_rune_price".into(), nature.into());
+        }
+        out.insert("wiki".into(), item.wiki_url().into());
+        if !others.is_empty() {
+            out.insert("other_matches".into(), json!(others));
+        }
+        let summary = match item.highalch {
+            Some(h) => format!("{} · high alch {}", item.name, gp(h as i64)),
+            None => item.name.clone(),
+        };
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
+    async fn nature_rune_price(&self) -> Option<u64> {
+        let items = self.hub.search_items("Nature rune", 1).await.ok()?;
+        let rune = items.into_iter().find(|i| i.name == "Nature rune")?;
+        let view = self.hub.price(rune.id, Refresh::IfStale).await.ok()?;
+        view.latest.and_then(|l| l.high)
+    }
+
+    async fn check_requirements(&self, args: &Value) -> Result<ToolOutput, String> {
+        let query = str_arg(args, "method").ok_or("missing method")?;
+        let name = self.own_name()?;
+        let data = money_feature::load(
+            self.hub,
+            name,
+            self.members,
+            Refresh::IfStale,
+            self.include_wiki,
+        )
+        .await
+        .map_err(|e| store_message(&e, name))?;
+        let mut matches = best_methods(&data.methods, query);
+        if matches.is_empty() {
+            return Err(format!(
+                "No money-making method matches \"{query}\". Use money_methods to list them, or wiki_search for other topics."
+            ));
+        }
+        let method = matches.remove(0);
+        let eval = money::evaluate(method, &data.account, &data.prices, &GeTax::default());
+        let mut out = method_json(&eval);
+        let status = match eval.status {
+            Status::Available => "can do it now",
+            Status::Unconfirmed => "probably, but some requirements can't be checked",
+            Status::Locked => "not yet",
+        };
+        out.insert("can_do".into(), status.into());
+        out.insert(
+            "requirements".into(),
+            eval.requirements.iter().map(requirement_json).collect(),
+        );
+        if !eval.recommended.is_empty() {
+            out.insert(
+                "recommended".into(),
+                eval.recommended.iter().map(requirement_json).collect(),
+            );
+        }
+        if eval.method.requires.is_empty() {
+            out.insert("requirements".into(), "none".into());
+        }
+        // The player's levels in the skills involved, so the answer can say
+        // "you have 72" without guessing.
+        let mut skills = Vec::new();
+        for req in eval.method.requires.iter().chain(&eval.method.recommended) {
+            skill_names(req, &mut skills);
+        }
+        let levels: Map<String, Value> = skills
+            .into_iter()
+            .map(|s| {
+                let level = data
+                    .account
+                    .level(&s)
+                    .map(Value::from)
+                    .unwrap_or("unknown".into());
+                (s, level)
+            })
+            .collect();
+        if !levels.is_empty() {
+            out.insert("your_levels".into(), Value::Object(levels));
+        }
+        if eval.method.members && !self.members {
+            out.insert("members_only".into(), true.into());
+        }
+        if eval.method.source == Source::Wiki {
+            out.insert(
+                "data_note".into(),
+                "imported from the wiki automatically; requirements may be incomplete".into(),
+            );
+        }
+        if !matches.is_empty() {
+            out.insert(
+                "other_matches".into(),
+                matches.iter().take(3).map(|m| m.name.clone()).collect(),
+            );
+        }
+        let summary = format!("{} · {}", eval.method.name, status);
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
+    async fn wiki_search(&self, args: &Value) -> Result<ToolOutput, String> {
+        let query = str_arg(args, "query").ok_or("missing query")?;
+        let found = self
+            .hub
+            .wiki_search(query)
+            .await
+            .map_err(|e| format!("Couldn't search the wiki: {e}"))?;
+        if found.value.is_empty() {
+            return Err(format!("The wiki has no pages matching \"{query}\"."));
+        }
+        let results: Vec<Value> = found
+            .value
+            .iter()
+            .map(|p| json!({"title": p.title, "url": p.url, "summary": p.extract}))
+            .collect();
+        let summary = found
+            .value
+            .iter()
+            .map(|p| p.title.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        Ok(ToolOutput {
+            content: json!({ "results": results }),
+            summary,
+        })
+    }
+}
+
+fn skill_names(req: &money::Requirement, out: &mut Vec<String>) {
+    match req {
+        money::Requirement::Skill { skill, .. } => {
+            if !out.iter().any(|s| s.eq_ignore_ascii_case(skill)) {
+                out.push(skill.clone());
+            }
+        }
+        money::Requirement::AnyOf { any_of } => any_of.iter().for_each(|r| skill_names(r, out)),
+        _ => {}
+    }
+}
+
+fn simplify(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Methods whose names best match `query`, best first.
+fn best_methods<'m>(methods: &'m [money::Method], query: &str) -> Vec<&'m money::Method> {
+    let q = simplify(query);
+    let q_words: Vec<&str> = q.split(' ').filter(|w| w.len() > 1).collect();
+    let mut scored: Vec<(u32, &money::Method)> = methods
+        .iter()
+        .filter_map(|m| {
+            let name = simplify(&m.name);
+            let score = if name == q {
+                1000
+            } else if name.contains(&q) {
+                500 - name.len().min(400) as u32
+            } else {
+                let hits = q_words
+                    .iter()
+                    .filter(|w| name.split(' ').any(|n| n.starts_with(*w)))
+                    .count();
+                if hits == 0 || hits * 2 < q_words.len() {
+                    return None;
+                }
+                (hits * 50) as u32
+            };
+            // Prefer hand-checked methods on a tie.
+            let bonus = if m.source == Source::Curated { 1 } else { 0 };
+            Some((score * 2 + bonus, m))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    scored.into_iter().map(|(_, m)| m).collect()
+}
+
+/// A short description of the player for the system prompt, so the model
+/// can answer simple questions without a tool call.
+pub async fn player_summary(hub: &Hub, player: Option<&str>, members: bool) -> String {
+    let Some(name) = player.filter(|p| !p.trim().is_empty()) else {
+        return "No player is set yet. If they ask about their account, tell them to enter their RuneScape name in Settings.".into();
+    };
+    let membership = if members { "member" } else { "free-to-play" };
+    let Ok(fresh) = hub.player(name, Refresh::IfStale).await else {
+        return format!(
+            "The player is {name} ({membership}). Their stats couldn't be loaded just now."
+        );
+    };
+    let sync = hub
+        .wikisync(name, Refresh::IfStale)
+        .await
+        .ok()
+        .and_then(|f| f.value);
+    let account = money::Account::new(&fresh.value, sync.as_ref(), members);
+    let mut skills: Vec<(String, u32)> = fresh
+        .value
+        .skills
+        .iter()
+        .filter(|s| s.name != "Overall")
+        .filter_map(|s| Some((s.name.clone(), account.level(&s.name)?)))
+        .collect();
+    skills.sort_by_key(|s| std::cmp::Reverse(s.1));
+    let top: Vec<String> = skills
+        .iter()
+        .take(5)
+        .map(|(n, l)| format!("{n} {l}"))
+        .collect();
+    let total = fresh
+        .value
+        .overall()
+        .and_then(|o| o.level)
+        .map(|t| format!(", total level {t}"))
+        .unwrap_or_default();
+    let quests = if sync.is_some() {
+        "Quest and diary progress is known (WikiSync)."
+    } else {
+        "Quest progress is unknown (no WikiSync), so quest requirements show as unknown."
+    };
+    format!(
+        "The player is {} ({membership}, normal account). Combat level {}{total}. Highest skills: {}. {quests}",
+        fresh.value.name,
+        account.combat.value,
+        top.join(", ")
+    )
+}
+
+/// The system prompt: who the assistant is and the grounding rules.
+pub fn system_prompt(summary: &str) -> String {
+    format!(
+        "You are OSRS Local Helper, a friendly assistant for one Old School RuneScape account.\n\
+         \n\
+         {summary}\n\
+         \n\
+         Rules:\n\
+         - Use a tool for anything about this account, item prices, items, money making or requirements. Don't answer those from memory.\n\
+         - Only state numbers (GP, prices, levels, XP, kill counts) that appear in a tool result or above. Never estimate or invent a number. If you don't have it, say you don't know.\n\
+         - If a tool says a requirement is unknown, say it's unknown. Never assume it's met.\n\
+         - When you recommend something, include its wiki link from the tool result.\n\
+         - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\
+         - Only normal accounts are supported, not ironman modes."
+    )
+}
+
+/// A slash command typed in the chat. These run a tool directly, without the
+/// model, so they work with no model at all.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Slash {
+    Help,
+    Player(Option<String>),
+    Money { afk: bool, f2p: bool },
+    Price(String),
+    Item(String),
+    Wiki(String),
+}
+
+impl Slash {
+    /// Parse `/money afk`, `/price abyssal whip`, ... `None` if `text`
+    /// isn't a slash command; `Some(Err)` if it's one used wrongly.
+    pub fn parse(text: &str) -> Option<Result<Slash, String>> {
+        let text = text.trim();
+        let rest = text.strip_prefix('/')?;
+        let (cmd, arg) = rest.split_once(' ').unwrap_or((rest, ""));
+        let arg = arg.trim();
+        let need = |what: &str, usage: &str| {
+            if arg.is_empty() {
+                Err(format!("Tell me which {what}, like `{usage}`."))
+            } else {
+                Ok(arg.to_string())
+            }
+        };
+        Some(match cmd.to_ascii_lowercase().as_str() {
+            "help" | "?" => Ok(Slash::Help),
+            "player" | "stats" => Ok(Slash::Player((!arg.is_empty()).then(|| arg.to_string()))),
+            "money" | "gp" => {
+                let words: Vec<String> = arg.split_whitespace().map(str::to_lowercase).collect();
+                Ok(Slash::Money {
+                    afk: words.iter().any(|w| w == "afk"),
+                    f2p: words.iter().any(|w| w == "f2p"),
+                })
+            }
+            "price" | "ge" => need("item", "/price abyssal whip").map(Slash::Price),
+            "item" | "alch" => need("item", "/item rune platebody").map(Slash::Item),
+            "wiki" => need("page", "/wiki vorkath").map(Slash::Wiki),
+            other => Err(format!(
+                "I don't know /{other}. Type /help to see the commands."
+            )),
+        })
+    }
+
+    pub fn tool(&self) -> Option<(&'static str, Value)> {
+        Some(match self {
+            Slash::Help => return None,
+            Slash::Player(name) => ("get_player", json!({ "name": name })),
+            Slash::Money { afk, f2p } => ("money_methods", json!({"afk": afk, "f2p": f2p})),
+            Slash::Price(item) => ("price_lookup", json!({ "item": item })),
+            Slash::Item(item) => ("item_info", json!({ "item": item })),
+            Slash::Wiki(q) => ("wiki_search", json!({ "query": q })),
+        })
+    }
+}
+
+pub const SLASH_HELP: &str = "These work without the AI model:\n\
+- `/money` best money makers for you (add `afk` or `f2p`)\n\
+- `/price <item>` live GE price\n\
+- `/item <item>` alch values and item facts\n\
+- `/player [name]` stats for you or someone else\n\
+- `/wiki <topic>` search the wiki";
+
+/// Run a slash command and write the result as short Markdown.
+pub async fn run_slash(assistant: &Assistant<'_>, slash: &Slash) -> Result<String, String> {
+    let Some((tool, args)) = slash.tool() else {
+        return Ok(SLASH_HELP.to_string());
+    };
+    let args = osrs_llm::schema::validate(
+        &specs()
+            .into_iter()
+            .find(|s| s.function.name == tool)
+            .map(|s| s.function.parameters)
+            .unwrap_or_default(),
+        args,
+    )?;
+    let out = assistant.call(tool, args).await?;
+    Ok(render(tool, &out.content))
+}
+
+fn num(v: &Value) -> Option<i64> {
+    v.as_i64()
+}
+
+/// Markdown for a tool result, for slash commands.
+pub fn render(tool: &str, v: &Value) -> String {
+    let s = |key: &str| v.get(key).and_then(Value::as_str).unwrap_or_default();
+    let mut out = String::new();
+    match tool {
+        "get_player" => {
+            out.push_str(&format!("**{}** · combat {}", s("name"), v["combat_level"]));
+            if let Some(t) = v.get("total_level") {
+                out.push_str(&format!(" · total {t}"));
+            }
+            out.push('\n');
+            if let Some(levels) = v["levels"].as_object() {
+                let line: Vec<String> = levels.iter().map(|(k, l)| format!("{k} {l}")).collect();
+                out.push_str(&format!("\n{}\n", line.join(" · ")));
+            }
+            if let Some(q) = v.get("quests").and_then(Value::as_object) {
+                out.push_str(&format!(
+                    "\nQuests: {} done, {} in progress (WikiSync)\n",
+                    q["completed"], q["in_progress"]
+                ));
+            }
+            if let Some(kc) = v
+                .get("kill_counts_and_activities")
+                .and_then(Value::as_object)
+            {
+                let line: Vec<String> =
+                    kc.iter().take(6).map(|(k, n)| format!("{k} {n}")).collect();
+                out.push_str(&format!("\nTop activities: {}\n", line.join(" · ")));
+            }
+        }
+        "money_methods" => {
+            let list = |key: &str, out: &mut String| {
+                for m in v.get(key).and_then(Value::as_array).into_iter().flatten() {
+                    let gp_hr = m
+                        .get("gp_per_hour")
+                        .and_then(num)
+                        .map(gp)
+                        .unwrap_or("?".into());
+                    let extra = m
+                        .get("why")
+                        .or_else(|| m.get("still_needs"))
+                        .and_then(Value::as_str)
+                        .map(|w| format!(" · {w}"))
+                        .unwrap_or_default();
+                    out.push_str(&format!(
+                        "- [{}]({}) **{gp_hr}/hr**{extra}\n",
+                        m["name"].as_str().unwrap_or_default(),
+                        m["wiki"].as_str().unwrap_or_default()
+                    ));
+                }
+            };
+            out.push_str("**Available now**\n");
+            list("available_now", &mut out);
+            if v.get("available_now")
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty)
+            {
+                out.push_str("- Nothing matched.\n");
+            }
+            if v.get("possible_but_unconfirmed").is_some() {
+                out.push_str("\n**Check these first** (some requirements can't be confirmed)\n");
+                list("possible_but_unconfirmed", &mut out);
+            }
+            if v.get("almost_unlocked").is_some() {
+                out.push_str("\n**Almost there**\n");
+                list("almost_unlocked", &mut out);
+            }
+            out.push_str(&format!("\nPrices updated {}.", s("prices_updated")));
+        }
+        "price_lookup" => {
+            let price = |key: &str| v.get(key).and_then(num).map(gp).unwrap_or("unknown".into());
+            out.push_str(&format!("**[{}]({})**\n\n", s("item"), s("wiki")));
+            out.push_str(&format!(
+                "- Instant buy: {}\n- Instant sell: {}\n",
+                price("instant_buy_price"),
+                price("instant_sell_price")
+            ));
+            if v.get("flip_margin_after_tax").is_some() {
+                out.push_str(&format!(
+                    "- Flip margin after tax: {}\n",
+                    price("flip_margin_after_tax")
+                ));
+            }
+            if let Some(n) = v.get("traded_last_hour").and_then(Value::as_u64) {
+                out.push_str(&format!(
+                    "- Traded last hour: {}\n",
+                    crate::format::thousands(n)
+                ));
+            }
+            if let Some(n) = v.get("buy_limit_per_4_hours") {
+                out.push_str(&format!("- Buy limit: {n} per 4 hours\n"));
+            }
+            out.push_str(&format!("\nUpdated {}.", s("updated")));
+        }
+        "item_info" => {
+            out.push_str(&format!("**[{}]({})**\n\n", s("item"), s("wiki")));
+            if !s("examine").is_empty() {
+                out.push_str(&format!("*{}*\n\n", s("examine")));
+            }
+            let value = |key: &str| v.get(key).and_then(num).map(gp);
+            if let Some(h) = value("high_alch_value") {
+                out.push_str(&format!("- High alch: {h}\n"));
+            }
+            if let Some(l) = value("low_alch_value") {
+                out.push_str(&format!("- Low alch: {l}\n"));
+            }
+            if let Some(p) = value("high_alch_profit") {
+                out.push_str(&format!(
+                    "- High alch profit (after item and nature rune): {p}\n"
+                ));
+            }
+            out.push_str(&format!(
+                "- Members only: {}\n",
+                if v["members_only"].as_bool() == Some(true) {
+                    "yes"
+                } else {
+                    "no"
+                }
+            ));
+        }
+        "wiki_search" => {
+            for r in v["results"].as_array().into_iter().flatten() {
+                out.push_str(&format!(
+                    "**[{}]({})**\n{}\n\n",
+                    r["title"].as_str().unwrap_or_default(),
+                    r["url"].as_str().unwrap_or_default(),
+                    r["summary"].as_str().unwrap_or_default()
+                ));
+            }
+        }
+        _ => out = v.to_string(),
+    }
+    out.trim_end().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slash_parsing() {
+        assert_eq!(Slash::parse("hello"), None);
+        assert_eq!(Slash::parse("/help"), Some(Ok(Slash::Help)));
+        assert_eq!(
+            Slash::parse("/money AFK"),
+            Some(Ok(Slash::Money {
+                afk: true,
+                f2p: false
+            }))
+        );
+        assert_eq!(
+            Slash::parse("/price  abyssal whip "),
+            Some(Ok(Slash::Price("abyssal whip".into())))
+        );
+        assert_eq!(Slash::parse("/player"), Some(Ok(Slash::Player(None))));
+        assert!(matches!(Slash::parse("/price"), Some(Err(_))));
+        assert!(matches!(Slash::parse("/dance"), Some(Err(_))));
+    }
+
+    #[test]
+    fn specs_are_valid_for_the_validator() {
+        for spec in specs() {
+            assert_eq!(
+                spec.function.parameters["type"], "object",
+                "{}",
+                spec.function.name
+            );
+            // Every spec must accept an empty or minimal call shape.
+            let _ = osrs_llm::schema::validate(&spec.function.parameters, json!({}));
+        }
+    }
+
+    #[test]
+    fn method_matching() {
+        let methods = money::curated().unwrap();
+        let first = |q: &str| best_methods(&methods, q).first().map(|m| m.name.clone());
+        assert!(first("vorkath").unwrap().starts_with("Killing Vorkath"));
+        assert_eq!(first("killing zulrah").as_deref(), Some("Killing Zulrah"));
+        assert!(
+            first("blood runes")
+                .unwrap()
+                .to_lowercase()
+                .contains("blood")
+        );
+        assert_eq!(first("xyzzy"), None);
+    }
+}

@@ -2,6 +2,7 @@
 //! a power-user tool; everything it shows comes from the shared crates.
 
 mod ai;
+mod chat;
 mod money;
 
 use std::path::Path;
@@ -60,6 +61,20 @@ enum Command {
         /// Ignore the cache and fetch fresh stats and prices.
         #[arg(long)]
         refresh: bool,
+    },
+    /// Ask questions in plain English, answered by your local AI model.
+    ///
+    /// With a question, answers it and exits; without one, starts a chat.
+    /// Slash commands such as /money and /price work even without a model.
+    Chat {
+        /// The question, e.g. "what's the best money for me?"
+        question: Vec<String>,
+        /// Model id to use instead of the one in your settings.
+        #[arg(long)]
+        model: Option<String>,
+        /// Model server base URL, e.g. http://localhost:1234/v1
+        #[arg(long)]
+        endpoint: Option<String>,
     },
     /// Manage the local game-data snapshot.
     Data {
@@ -180,6 +195,14 @@ async fn main() -> Result<()> {
                 refresh,
             };
             money::money(&hub(&config)?, &name, config.player.is_member(), args).await
+        }
+        Command::Chat {
+            question,
+            model,
+            endpoint,
+        } => {
+            let question = (!question.is_empty()).then(|| question.join(" "));
+            chat::chat(&config, &hub(&config)?, question, model, endpoint).await
         }
         Command::Data {
             action: DataAction::Update,

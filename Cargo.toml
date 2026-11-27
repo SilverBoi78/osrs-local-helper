@@ -8,6 +8,7 @@ default-members = [
     "crates/osrs-tools",
     "crates/osrs-llm",
     "crates/osrs-cli",
+    "crates/osrs-eval",
 ]
 
 [workspace.package]

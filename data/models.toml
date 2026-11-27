@@ -1,8 +1,12 @@
 # Models the app recommends, smallest to largest.
 #
-# PROVISIONAL: these are sensible tool-calling models picked by size. The
-# phase 3 eval harness will measure tool-call accuracy and replace these with
-# measured picks. Sizes are the Q4 download size from the Ollama registry.
+# The app suggests the largest model that fits the computer, preferring ones
+# the chat eval has measured (`tested`). Measure a model with:
+#
+#   cargo run -p osrs-eval -- --model <id>
+#
+# and add its line from the results table. Untested entries are sensible
+# tool-calling models picked by size. Sizes are approximate Q4 downloads.
 #
 # min_memory_gb is the GPU memory (or, on Apple Silicon, the share of unified
 # memory) the model needs to run comfortably with room for context.
@@ -31,6 +35,15 @@ lmstudio = "qwen/qwen3-8b"
 download_gb = 5.2
 min_memory_gb = 7
 note = "A good balance for 8 GB graphics cards."
+
+[[model]]
+name = "Gemma 4 E4B"
+ollama = "gemma4:e4b"
+lmstudio = "google/gemma-4-e4b"
+download_gb = 6.6
+min_memory_gb = 8
+note = "Quick, and calls the helper's tools reliably. Our pick for 8-16 GB graphics cards."
+tested = "100% tool choice, 97% arguments, no made-up numbers, 2.9 s median (LM Studio, RX 9070 XT, Nov 2026)"
 
 [[model]]
 name = "Qwen3 14B"

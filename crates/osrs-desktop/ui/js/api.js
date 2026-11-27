@@ -28,6 +28,15 @@ export const api = {
     channel.onmessage = onProgress;
     return invoke("download_model", { baseUrl, kind, model, onProgress: channel });
   },
+  chatStatus: () => invoke("chat_status"),
+  chatReset: () => invoke("chat_reset"),
+  /** Send a chat message; `onEvent` gets streamed progress (see AgentEvent). */
+  chatSend: (text, onEvent) => {
+    if (!tauri) return invoke("chat_send", { text, onEvent });
+    const channel = new tauri.core.Channel();
+    channel.onmessage = onEvent;
+    return invoke("chat_send", { text, onEvent: channel });
+  },
   openUrl: (url) => (tauri ? tauri.opener.openUrl(url) : window.open(url, "_blank")),
 };
 

@@ -17,5 +17,5 @@ pub use error::{DataError, Result};
 pub use hiscores::{ActivityEntry, HiscoresClient, Player, SkillEntry};
 pub use http::{USER_AGENT, client};
 pub use prices::{AveragePrice, ItemMapping, LatestPrice, PricesClient};
-pub use wiki::{WikiClient, WikiGuide};
+pub use wiki::{WikiClient, WikiGuide, WikiPage};
 pub use wikisync::{QuestState, SyncData, WikiSyncClient};

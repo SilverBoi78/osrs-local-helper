@@ -8,6 +8,9 @@ pub struct AppState {
     config: Mutex<Config>,
     pub hub: Hub,
     pub http: osrs_data::reqwest::Client,
+    /// The chat so far (questions and final answers only, to keep the
+    /// context small for local models).
+    pub chat: Mutex<Vec<osrs_llm::Message>>,
 }
 
 impl AppState {
@@ -21,11 +24,16 @@ impl AppState {
             config: Mutex::new(config),
             hub,
             http,
+            chat: Mutex::default(),
         })
     }
 
     pub fn config(&self) -> MutexGuard<'_, Config> {
         self.config.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn chat_history(&self) -> MutexGuard<'_, Vec<osrs_llm::Message>> {
+        self.chat.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Change the config and write it to disk.

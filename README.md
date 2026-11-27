@@ -6,7 +6,7 @@
 
 **A free, open-source helper for Old School RuneScape that runs on your own computer.**
 
-It reads your public stats, live Grand Exchange prices and wiki data, works out what *your* account can actually do, and (soon) answers questions through a local AI model.
+It reads your public stats, live Grand Exchange prices and wiki data, works out what *your* account can actually do, and answers questions through a local AI model.
 
 [![CI](https://github.com/SilverBoi78/osrs-local-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/SilverBoi78/osrs-local-helper/actions/workflows/ci.yml)
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
@@ -23,16 +23,17 @@ It reads your public stats, live Grand Exchange prices and wiki data, works out 
 
 | Today | Coming next |
 | --- | --- |
-| **Money makers ranked for your account**: GP/hr at live prices, the requirements you meet, and what's almost unlocked | Chat with a local model that calls the engine for every number |
-| Quests and diaries through [WikiSync](https://oldschool.runescape.wiki/w/RS:SYNC), so quest-locked methods count | XP planner, gear upgrades per GP, boss readiness checks |
-| Your stats from the hiscores: levels, XP, combat level, boss kills, clues | Goals and progress tracking |
-| Live GE prices: instant buy/sell, flip margin after tax, hourly volume, buy limit | More account types (ironman modes are out of scope for now) |
+| **Ask in plain English**: "best money for me?", "can I do Vorkath?", "price of a shark?" A local model picks the right tool and the engine supplies every number | XP planner, gear upgrades per GP, boss readiness checks |
+| **Money makers ranked for your account**: GP/hr at live prices, the requirements you meet, and what's almost unlocked | Goals and progress tracking |
+| Quests and diaries through [WikiSync](https://oldschool.runescape.wiki/w/RS:SYNC), so quest-locked methods count | More account types (ironman modes are out of scope for now) |
+| Your stats from the hiscores: levels, XP, combat level, boss kills, clues | |
+| Live GE prices: instant buy/sell, flip margin after tax, hourly volume, buy limit | |
 | Works offline from a local cache, and tells you how old the data is | |
 | Picks and downloads a local AI model that fits your GPU (Ollama or LM Studio) | |
 
 The full roadmap is in [docs/PLAN.md](docs/PLAN.md).
 
-**How it works:** the Rust engine fetches the data, checks requirements and does the maths. The AI model only picks which tool to call and puts the result into words. It never invents a number, and every feature also works with no AI at all.
+**How it works:** the Rust engine fetches the data, checks requirements and does the maths. The AI model only picks which tool to call and puts the result into words. If an answer ever contains a number no tool returned, the app flags it under the answer. Every feature also works with no AI at all: slash commands like `/money` and `/price shark` answer straight from the engine.
 
 ## Install
 
@@ -97,6 +98,8 @@ osrs config player "Your Name"
 osrs player                 # your stats (add --activities for bosses and clues)
 osrs price abyssal whip     # live GE price
 osrs money                  # money makers you can do right now
+osrs chat                   # ask questions; /help lists commands that skip the model
+osrs chat "can I do vorkath?"
 osrs ai setup               # pick and download a model that fits your computer
 ```
 
@@ -107,7 +110,7 @@ The helper never runs a model itself. It talks to a model **runner** over the st
 **Setting it up:**
 
 1. **A runner.** If you already use LM Studio, the helper uses it. Otherwise the installer offers to install [Ollama](https://ollama.com) (free and open source) with Ollama's official installer. You can also run `scripts/install-ai.sh` (or `install-ai.ps1`) on its own at any time.
-2. **A model.** The app checks your GPU and memory and suggests a model that fits, showing the download size first. Download it in the app (Settings → Local AI model) or with `osrs ai setup`. The suggestions live in [data/models.toml](data/models.toml) and are provisional until the chat eval (phase 3) measures which models call tools most reliably.
+2. **A model.** The app checks your GPU and memory and suggests a model that fits, showing the download size first. Download it in the app (Settings → Local AI model) or with `osrs ai setup`. It prefers models that passed our chat eval; the list lives in [data/models.toml](data/models.toml).
 
 | Runner | Default address | Hardware (see each project's docs for current support) |
 | --- | --- | --- |
@@ -118,13 +121,25 @@ The helper never runs a model itself. It talks to a model **runner** over the st
 
 No GPU? Small models run on the processor, and every screen works without a model anyway.
 
+### Which models work well
+
+The chat eval ([`data/eval`](data/eval/questions.toml), 52 questions) checks that a model calls the right tool with the right arguments and never states a number the tools didn't return. Results so far:
+
+<!-- eval-results -->
+| Model | Runner and GPU | Right tool | Right arguments | Made-up numbers | Median answer time |
+| --- | --- | --- | --- | --- | --- |
+| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 100% | 97% | 0 of 52 | 2.9 s |
+<!-- /eval-results -->
+
+Tried another model? Run `cargo run -p osrs-eval -- --model <id>` and send us the table line it prints (see [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval)).
+
 ## Help us test
 
 We want the app to run well everywhere, but we can only test what we own. If you try it, **please [file a platform report](https://github.com/SilverBoi78/osrs-local-helper/issues/new?template=platform_report.yml)** even if everything worked. "It works" is useful data too. If you find a problem and know how to fix it, pull requests are very welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | OS | Desktop | GPU | Model runner | Result |
 | --- | --- | --- | --- | --- |
-| CachyOS (Arch) | KDE Plasma, Wayland | AMD Radeon RX 9070 XT | LM Studio 0.4.28 (Vulkan engine), Gemma 4 E4B | ✅ App and CLI run, model detected, tool calls work |
+| CachyOS (Arch) | KDE Plasma, Wayland | AMD Radeon RX 9070 XT | LM Studio 0.4.28 (Vulkan engine), Gemma 4 E4B | ✅ App, CLI and chat work; 100% on the chat eval |
 | Windows 11 | — | any | any | ❓ needs testers |
 | macOS (Apple Silicon) | — | M-series | any | ❓ needs testers |
 | macOS (Intel) | — | any | any | ❓ needs testers |

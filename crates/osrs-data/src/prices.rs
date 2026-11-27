@@ -142,6 +142,31 @@ pub fn search_items<'a>(
     if q_words.is_empty() {
         return Vec::new();
     }
+    let found = rank_items(items, &q_words, limit);
+    if !found.is_empty() {
+        return found;
+    }
+    // "nature runes" -> "nature rune": try again with plurals made singular.
+    let singular: Vec<&str> = q_words.iter().map(|w| singular(w)).collect();
+    if singular != q_words {
+        return rank_items(items, &singular, limit);
+    }
+    found
+}
+
+fn singular(word: &str) -> &str {
+    if word.len() > 3 && word.ends_with('s') && !word.ends_with("ss") {
+        &word[..word.len() - 1]
+    } else {
+        word
+    }
+}
+
+fn rank_items<'a>(
+    items: &'a [ItemMapping],
+    q_words: &[&str],
+    limit: usize,
+) -> Vec<&'a ItemMapping> {
     let q = q_words.join(" ");
     let mut scored: Vec<(u8, &ItemMapping)> = items
         .iter()
@@ -151,7 +176,7 @@ pub fn search_items<'a>(
                 0
             } else if name.starts_with(&q) {
                 1
-            } else if words_match_in_order(&name, &q_words) {
+            } else if words_match_in_order(&name, q_words) {
                 2
             } else if name.contains(&q) {
                 3
@@ -232,6 +257,8 @@ mod tests {
         assert_eq!(search_items(&items, "nat rune", 5)[0].id, 561);
         assert_eq!(search_items(&items, "  sara   brew ", 5)[0].id, 3);
         assert_eq!(search_items(&items, "sup res", 5)[0].id, 4);
+        assert_eq!(search_items(&items, "nature runes", 5)[0].id, 561);
+        assert_eq!(search_items(&items, "rune platebodies", 5).len(), 0);
         // Word order matters, so this doesn't match "Nature rune".
         assert!(search_items(&items, "rune nat", 5).is_empty());
     }

@@ -133,7 +133,38 @@ export async function mock(cmd, args = {}) {
       state.endpoint = args.baseUrl; state.model = args.model;
       return null;
     }
+    case "chat_status":
+      return { ready: true, model: "google/gemma-4-e4b", server: "LM Studio", problem: null };
+    case "chat_reset":
+      return null;
+    case "chat_send":
+      return mockChat(args);
     default:
       throw new Error(`mock: unknown command ${cmd}`);
   }
+}
+
+async function mockChat({ text, onEvent }) {
+  if (text.startsWith("/")) {
+    return {
+      answer: "**Available now**\n- [Crafting blood runes](https://oldschool.runescape.wiki/w/Money_making_guide/Crafting_blood_runes) **3.08M/hr** · you have 77 Runecraft\n- [Tanning red dragonhide](https://oldschool.runescape.wiki/w/Money_making_guide/Tanning_red_dragonhide) **1.04M/hr** · no requirements\n\nPrices updated 1 min ago.",
+      tools: [], ungrounded: [], failure: null, model: null, slash: true,
+    };
+  }
+  onEvent?.({ kind: "thinking" });
+  await wait(400);
+  onEvent?.({ kind: "toolStart", id: "c1", name: "money_methods", arguments: {} });
+  await wait(700);
+  onEvent?.({ kind: "toolEnd", id: "c1", name: "money_methods", ok: true, summary: "24 methods · best: Crafting blood runes 3.08M/hr" });
+  const answer =
+    "Your best money maker right now is **Crafting blood runes** at about **3.08M GP/hr**, since you have 77 Runecraft.\n\n" +
+    "A couple of other good options:\n- **Tanning red dragonhide**: 1.04M/hr, no requirements, low effort\n- **Stringing yew longbows**: 554K/hr\n\n" +
+    "Guide: https://oldschool.runescape.wiki/w/Money_making_guide/Crafting_blood_runes";
+  let sent = "";
+  for (const word of answer.split(/(?<= )/)) {
+    await wait(25);
+    sent += word;
+    onEvent?.({ kind: "text", text: word });
+  }
+  return { answer: sent, tools: [], ungrounded: [], failure: null, model: "google/gemma-4-e4b", slash: false };
 }

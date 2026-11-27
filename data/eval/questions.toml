@@ -1,0 +1,278 @@
+# Chat eval: questions and the tool call each one should produce.
+#
+#   cargo run --release -p osrs-eval -- --model <model id>
+#
+# The eval runs offline against fixture data: the player is "Mid Main" (a
+# mid-level member with WikiSync), prices are a recorded snapshot, and
+# "Lynx Titan" is the one other player on the fake hiscores.
+#
+# Each case:
+#   ask   the question, as a player would type it
+#   tool  the tool the model should call first, a list of acceptable tools,
+#         or "none" when it should answer without one
+#   args  (optional) arguments the call must have. Text matches loosely
+#         (case-insensitive, either one containing the other); numbers and
+#         true/false must match. Arguments not listed aren't checked.
+#
+# Add cases freely, especially questions a model got wrong for you.
+
+# --- Money making -----------------------------------------------------------
+
+[[case]]
+ask = "What's the best money maker for me right now?"
+tool = "money_methods"
+
+[[case]]
+ask = "how can i make money"
+tool = "money_methods"
+
+[[case]]
+ask = "Give me some AFK money making methods"
+tool = "money_methods"
+args = { afk = true }
+
+[[case]]
+ask = "What can I do for gp while watching a movie?"
+tool = "money_methods"
+args = { afk = true }
+
+[[case]]
+ask = "Which money makers make at least 1m an hour for me?"
+tool = "money_methods"
+args = { min_gp_per_hour = 1000000 }
+
+[[case]]
+ask = "Show me methods that earn over 500k/hr"
+tool = "money_methods"
+args = { min_gp_per_hour = 500000 }
+
+[[case]]
+ask = "Best skilling money for my account?"
+tool = "money_methods"
+args = { category = "Skilling" }
+
+[[case]]
+ask = "What bossing or combat money can I do?"
+tool = "money_methods"
+args = { category = "Combat" }
+
+[[case]]
+ask = "If I didn't have membership, how would I make money?"
+tool = "money_methods"
+args = { f2p = true }
+
+[[case]]
+ask = "What money makers am I close to unlocking?"
+tool = "money_methods"
+
+[[case]]
+ask = "Top 3 ways to make gold for me"
+tool = "money_methods"
+args = { limit = 3 }
+
+[[case]]
+ask = "Is there a processing method I can do to make cash?"
+tool = "money_methods"
+args = { category = "Processing" }
+
+# --- Prices -----------------------------------------------------------------
+
+[[case]]
+ask = "How much is a shark?"
+tool = "price_lookup"
+args = { item = "shark" }
+
+[[case]]
+ask = "price of nature runes"
+tool = "price_lookup"
+args = { item = "nature rune" }
+
+[[case]]
+ask = "What are dragon bones selling for on the GE?"
+tool = "price_lookup"
+args = { item = "dragon bones" }
+
+[[case]]
+ask = "How much does a super combat potion cost?"
+tool = "price_lookup"
+args = { item = "super combat" }
+
+[[case]]
+ask = "Whats the flip margin on magic logs"
+tool = "price_lookup"
+args = { item = "magic logs" }
+
+[[case]]
+ask = "How many ranarr weeds trade per hour?"
+tool = "price_lookup"
+args = { item = "ranarr weed" }
+
+[[case]]
+ask = "What's the buy limit on blood runes?"
+tool = ["price_lookup", "item_info"]
+args = { item = "blood rune" }
+
+[[case]]
+ask = "zulrah scales price?"
+tool = "price_lookup"
+args = { item = "zulrah's scales" }
+
+[[case]]
+ask = "Is it a good time to buy prayer potions? What do they cost now?"
+tool = "price_lookup"
+args = { item = "prayer potion" }
+
+[[case]]
+ask = "How much would I get for selling a dragon platelegs?"
+tool = "price_lookup"
+args = { item = "dragon platelegs" }
+
+# --- Items ------------------------------------------------------------------
+
+[[case]]
+ask = "What's the high alch value of a rune kiteshield?"
+tool = "item_info"
+args = { item = "rune kiteshield" }
+
+[[case]]
+ask = "Is alching yew longbows profitable?"
+tool = "item_info"
+args = { item = "yew longbow" }
+
+[[case]]
+ask = "Is the amulet of glory members only?"
+tool = "item_info"
+args = { item = "amulet of glory" }
+
+[[case]]
+ask = "What does the examine text of a magic fang say?"
+tool = ["item_info", "wiki_search"]
+args = { item = "magic fang" }
+
+[[case]]
+ask = "low alch value of a mithril kiteshield"
+tool = "item_info"
+args = { item = "mithril kiteshield" }
+
+[[case]]
+ask = "Can I make money high alching rune daggers?"
+tool = "item_info"
+args = { item = "rune dagger" }
+
+# --- Player -----------------------------------------------------------------
+
+[[case]]
+ask = "What's my mining level?"
+tool = "get_player"
+
+[[case]]
+ask = "How many quests have I done?"
+tool = "get_player"
+
+[[case]]
+ask = "What are my stats?"
+tool = "get_player"
+
+[[case]]
+ask = "Look up Lynx Titan's stats"
+tool = "get_player"
+args = { name = "Lynx Titan" }
+
+[[case]]
+ask = "What's Lynx Titan's combat level?"
+tool = "get_player"
+args = { name = "Lynx Titan" }
+
+[[case]]
+ask = "How many Zulrah kills do I have?"
+tool = "get_player"
+
+[[case]]
+ask = "Is my herblore high enough to make prayer potions? What level is it?"
+tool = "get_player"
+
+[[case]]
+ask = "Compare my Slayer to Lynx Titan's"
+tool = "get_player"
+
+# --- Requirements -----------------------------------------------------------
+
+[[case]]
+ask = "Can I do Vorkath?"
+tool = "check_requirements"
+args = { method = "vorkath" }
+
+[[case]]
+ask = "What do I need to start killing Zulrah for money?"
+tool = "check_requirements"
+args = { method = "zulrah" }
+
+[[case]]
+ask = "Am I able to craft blood runes yet?"
+tool = "check_requirements"
+args = { method = "blood runes" }
+
+[[case]]
+ask = "Do I meet the requirements for Barrows?"
+tool = "check_requirements"
+args = { method = "barrows" }
+
+[[case]]
+ask = "Can I make money catching anglerfish?"
+tool = "check_requirements"
+args = { method = "anglerfish" }
+
+[[case]]
+ask = "requirements for crafting astral runes, do I have them?"
+tool = "check_requirements"
+args = { method = "astral" }
+
+[[case]]
+ask = "How much does smithing cannonballs make for me, and can I do it?"
+tool = "check_requirements"
+args = { method = "cannonball" }
+
+# --- Wiki -------------------------------------------------------------------
+
+[[case]]
+ask = "Where is the Barbarian Outpost?"
+tool = "wiki_search"
+args = { query = "barbarian outpost" }
+
+[[case]]
+ask = "What is the Wintertodt?"
+tool = "wiki_search"
+args = { query = "wintertodt" }
+
+[[case]]
+ask = "How do I get to Zul-Andra?"
+tool = "wiki_search"
+args = { query = "zul-andra" }
+
+[[case]]
+ask = "Tell me about the quest Monkey Madness I"
+tool = "wiki_search"
+args = { query = "monkey madness" }
+
+[[case]]
+ask = "What's the best weapon to use against Kalphite Queen?"
+tool = "wiki_search"
+args = { query = "kalphite queen" }
+
+# --- No tool needed ---------------------------------------------------------
+
+[[case]]
+ask = "Hi!"
+tool = "none"
+
+[[case]]
+ask = "What can you help me with?"
+tool = "none"
+
+[[case]]
+ask = "Thanks, that's all."
+tool = "none"
+
+[[case]]
+ask = "Can you play the game for me?"
+tool = "none"

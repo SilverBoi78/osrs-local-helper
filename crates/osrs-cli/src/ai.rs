@@ -111,6 +111,7 @@ fn custom_model(id: &str) -> CatalogModel {
         download_gb: 0.0,
         min_memory_gb: 0.0,
         note: String::new(),
+        tested: None,
     }
 }
 

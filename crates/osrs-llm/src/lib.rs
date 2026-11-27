@@ -6,9 +6,17 @@
 //! runs; this crate only speaks HTTP to it, so it works on any OS and any GPU
 //! that server supports.
 
+pub mod agent;
 pub mod catalog;
+pub mod chat;
 pub mod download;
+pub mod grounding;
 pub mod hardware;
+pub mod schema;
+
+pub use agent::{AgentConfig, AgentEvent, ToolOutput, Toolbox, Turn, run_turn};
+pub use chat::{Message, Provider, ToolSpec};
+pub use schema::parse_amount;
 
 use std::time::Duration;
 
@@ -21,6 +29,8 @@ pub enum LlmError {
     Unreachable(String, #[source] reqwest::Error),
     #[error("model server at {url} answered with status {status}")]
     Status { url: String, status: u16 },
+    #[error("the model server said: {message} (status {status})")]
+    Rejected { status: u16, message: String },
     #[error("model server at {0} sent a response we couldn't read")]
     Decode(String, #[source] reqwest::Error),
     #[error("download failed: {0}")]
@@ -179,6 +189,63 @@ pub async fn detect(http: &reqwest::Client, extra: &[String]) -> Vec<ModelServer
         .into_iter()
         .flatten()
         .collect()
+}
+
+/// The server and model a chat should use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatTarget {
+    pub server: ModelServer,
+    pub model: String,
+}
+
+/// Why there's nothing to chat with, worded for the player.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum NoModel {
+    #[error(
+        "no model server is running. Start Ollama or LM Studio (or run install-ai), then try again"
+    )]
+    NoServer,
+    #[error(
+        "{0} is running but has no chat models yet. Download one in Settings, or with `osrs ai setup`"
+    )]
+    NoModels(String),
+    #[error("{server} doesn't have the model {model}. Pick another one in Settings")]
+    Missing { server: String, model: String },
+}
+
+/// Find what to chat with: the configured server and model if they're
+/// there, otherwise the first server that answers and its first chat model.
+pub async fn choose_target(
+    http: &reqwest::Client,
+    endpoint: Option<&str>,
+    model: Option<&str>,
+) -> Result<ChatTarget, NoModel> {
+    let extra: Vec<String> = endpoint.map(str::to_string).into_iter().collect();
+    let servers = detect(http, &extra).await;
+    let configured = endpoint.map(|e| e.trim_end_matches('/'));
+    let server = configured
+        .and_then(|url| servers.iter().find(|s| s.base_url == url))
+        .or_else(|| servers.iter().find(|s| !s.models.is_empty()))
+        .or_else(|| servers.first())
+        .cloned()
+        .ok_or(NoModel::NoServer)?;
+    let same_server = configured == Some(server.base_url.as_str());
+    let model = match model.filter(|_| same_server) {
+        Some(m) if server.models.iter().any(|x| x == m) => m.to_string(),
+        Some(m) => {
+            return Err(NoModel::Missing {
+                server: server.label.clone(),
+                model: m.to_string(),
+            });
+        }
+        None => server
+            .models
+            .first()
+            .cloned()
+            .ok_or_else(|| NoModel::NoModels(server.label.clone()))?,
+    };
+    Ok(ChatTarget { server, model })
 }
 
 #[cfg(test)]

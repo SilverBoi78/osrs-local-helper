@@ -21,6 +21,10 @@ pub struct CatalogModel {
     pub download_gb: f64,
     pub min_memory_gb: f64,
     pub note: String,
+    /// The chat eval's result for this model (`osrs-eval`), if it has been
+    /// measured. Measured models are recommended ahead of unmeasured ones.
+    #[serde(default)]
+    pub tested: Option<String>,
 }
 
 impl CatalogModel {
@@ -45,12 +49,14 @@ pub fn models() -> Vec<CatalogModel> {
     file.model
 }
 
-/// The largest model that fits the memory budget.
+/// The largest measured model that fits the memory budget, or the largest
+/// that fits if none of those has been measured.
 pub fn pick(budget_gb: f64) -> CatalogModel {
     let all = models();
-    all.iter()
-        .rev()
-        .find(|m| m.min_memory_gb <= budget_gb)
+    let fits = || all.iter().rev().filter(|m| m.min_memory_gb <= budget_gb);
+    fits()
+        .find(|m| m.tested.is_some())
+        .or_else(|| fits().next())
         .unwrap_or(&all[0])
         .clone()
 }
@@ -102,8 +108,9 @@ mod tests {
     #[test]
     fn picks_by_budget() {
         assert_eq!(pick(0.0).ollama, "qwen3:1.7b");
-        assert_eq!(pick(8.0).ollama, "qwen3:8b");
-        assert_eq!(pick(16.0).ollama, "qwen3:14b");
-        assert_eq!(pick(24.0).ollama, "qwen3.8:27b");
+        assert_eq!(pick(7.0).ollama, "qwen3:8b");
+        // A measured model wins over a bigger unmeasured one.
+        assert_eq!(pick(8.0).ollama, "gemma4:e4b");
+        assert_eq!(pick(16.0).ollama, "gemma4:e4b");
     }
 }

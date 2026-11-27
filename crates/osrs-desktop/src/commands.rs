@@ -82,6 +82,8 @@ pub struct SkillView {
     /// 0..1 through the current level.
     progress: Option<f64>,
     xp_to_next: Option<u64>,
+    /// The hiscores don't rank this skill; the level comes from WikiSync.
+    from_wiki_sync: bool,
 }
 
 #[derive(Serialize)]
@@ -107,8 +109,21 @@ pub struct PlayerView {
 
 impl From<Fresh<Player>> for PlayerView {
     fn from(fresh: Fresh<Player>) -> Self {
+        PlayerView::new(fresh, None)
+    }
+}
+
+impl PlayerView {
+    /// Hiscores first; WikiSync only fills in skills the hiscores don't
+    /// rank, the same rule the money engine uses.
+    fn new(fresh: Fresh<Player>, sync: Option<&osrs_data::SyncData>) -> Self {
         let p = fresh.value;
-        let combat = combat_level(&p);
+        let account = osrs_engine::money::Account::new(&p, sync, true);
+        let combat = if account.combat.exact {
+            account.combat
+        } else {
+            combat_level(&p)
+        };
         let overall = p.overall().cloned();
         let skills = p
             .skills
@@ -116,14 +131,16 @@ impl From<Fresh<Player>> for PlayerView {
             .filter(|s| s.name != "Overall")
             .map(|s| {
                 let progress = s.xp.map(xp::progress);
+                let from_wiki_sync = s.level.is_none() && account.level(&s.name).is_some();
                 SkillView {
                     name: s.name.clone(),
-                    level: s.level,
+                    level: s.level.or_else(|| account.level(&s.name)),
                     xp: s.xp,
                     rank: s.rank,
                     category: skill_category(&s.name),
                     progress: progress.map(|p| p.fraction),
                     xp_to_next: progress.and_then(|p| p.xp_remaining),
+                    from_wiki_sync,
                 }
             })
             .collect();
@@ -174,7 +191,14 @@ pub async fn get_player(state: State<'_, AppState>, force: bool) -> CmdResult<Op
         .player(&name, refresh(force))
         .await
         .map_err(|e| message(&e))?;
-    Ok(Some(fresh.into()))
+    // WikiSync is optional; without it, unranked skills stay unknown.
+    let sync = state
+        .hub
+        .wikisync(&name, refresh(force))
+        .await
+        .ok()
+        .and_then(|f| f.value);
+    Ok(Some(PlayerView::new(fresh, sync.as_ref())))
 }
 
 #[derive(Serialize)]
@@ -377,4 +401,152 @@ pub async fn update_wiki_guides(state: State<'_, AppState>) -> CmdResult<GuidesI
 #[tauri::command]
 pub fn set_members(state: State<'_, AppState>, members: bool) -> CmdResult<()> {
     state.update_config(|c| c.player.members = Some(members))
+}
+
+/// Whether chat can use a model right now, and which one.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatStatus {
+    ready: bool,
+    model: Option<String>,
+    server: Option<String>,
+    /// Why there's no model, in words for the player.
+    problem: Option<String>,
+}
+
+#[tauri::command]
+pub async fn chat_status(state: State<'_, AppState>) -> CmdResult<ChatStatus> {
+    let (endpoint, model) = {
+        let c = state.config();
+        (c.model.endpoint.clone(), c.model.model.clone())
+    };
+    Ok(
+        match osrs_llm::choose_target(&state.http, endpoint.as_deref(), model.as_deref()).await {
+            Ok(t) => ChatStatus {
+                ready: true,
+                model: Some(t.model),
+                server: Some(t.server.label),
+                problem: None,
+            },
+            Err(e) => ChatStatus {
+                ready: false,
+                model: None,
+                server: None,
+                problem: Some(capitalise(&e.to_string())),
+            },
+        },
+    )
+}
+
+fn capitalise(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatReply {
+    /// Markdown.
+    answer: String,
+    tools: Vec<osrs_llm::agent::ToolRecord>,
+    /// Numbers in the answer that no tool backed up.
+    ungrounded: Vec<String>,
+    failure: Option<String>,
+    model: Option<String>,
+    /// Answered by a slash command, without the model.
+    slash: bool,
+}
+
+/// Keep the conversation short: small models do better with less context.
+const CHAT_HISTORY: usize = 10;
+
+/// Answer one chat message, streaming progress to the UI.
+#[tauri::command]
+pub async fn chat_send(
+    state: State<'_, AppState>,
+    text: String,
+    on_event: Channel<osrs_llm::AgentEvent>,
+) -> CmdResult<ChatReply> {
+    use osrs_tools::assistant::{SLASH_HELP, run_slash};
+    use osrs_tools::{Assistant, Slash, player_summary, system_prompt};
+
+    let (player, members, endpoint, model) = {
+        let c = state.config();
+        (
+            c.player.name.clone(),
+            c.player.is_member(),
+            c.model.endpoint.clone(),
+            c.model.model.clone(),
+        )
+    };
+    let assistant = Assistant::new(&state.hub, player.clone(), members);
+    let text = text.trim().to_string();
+
+    if let Some(slash) = Slash::parse(&text) {
+        let answer = match slash {
+            Ok(Slash::Help) => Ok(SLASH_HELP.to_string()),
+            Ok(cmd) => run_slash(&assistant, &cmd).await,
+            Err(e) => Err(e),
+        };
+        return Ok(ChatReply {
+            answer: answer.unwrap_or_else(|e| e),
+            tools: Vec::new(),
+            ungrounded: Vec::new(),
+            failure: None,
+            model: None,
+            slash: true,
+        });
+    }
+
+    let target = osrs_llm::choose_target(&state.http, endpoint.as_deref(), model.as_deref())
+        .await
+        .map_err(|e| {
+            format!(
+                "{}. Slash commands like /money still work.",
+                capitalise(&e.to_string())
+            )
+        })?;
+    let client = osrs_llm::OpenAiClient::new(state.http.clone(), target.server.base_url.clone());
+    let summary = player_summary(&state.hub, player.as_deref(), members).await;
+    let system = system_prompt(&summary);
+    let history = state.chat_history().clone();
+    let agent = osrs_llm::AgentConfig::new(target.model.clone());
+
+    let turn = osrs_llm::run_turn(
+        &client,
+        &assistant,
+        &agent,
+        &system,
+        &history,
+        &text,
+        &mut |event| {
+            let _ = on_event.send(event);
+        },
+    )
+    .await
+    .map_err(|e| message(&e))?;
+
+    {
+        let mut history = state.chat_history();
+        history.push(osrs_llm::Message::user(text));
+        history.push(osrs_llm::Message::assistant(turn.answer.clone()));
+        let excess = history.len().saturating_sub(CHAT_HISTORY);
+        history.drain(..excess);
+    }
+    Ok(ChatReply {
+        answer: turn.answer,
+        tools: turn.tools,
+        ungrounded: turn.ungrounded,
+        failure: turn.failure,
+        model: Some(target.model),
+        slash: false,
+    })
+}
+
+#[tauri::command]
+pub fn chat_reset(state: State<'_, AppState>) {
+    state.chat_history().clear();
 }

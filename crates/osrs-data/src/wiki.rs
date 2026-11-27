@@ -19,6 +19,51 @@ pub struct WikiGuide {
     pub data: serde_json::Value,
 }
 
+/// A wiki page found by [`WikiClient::search`], with its opening sentences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WikiPage {
+    pub title: String,
+    pub url: String,
+    pub extract: String,
+}
+
+/// Link to a wiki page by title.
+pub fn page_url(title: &str) -> String {
+    let mut path = String::new();
+    for c in title.trim().chars() {
+        match c {
+            ' ' => path.push('_'),
+            '?' => path.push_str("%3F"),
+            '#' => path.push_str("%23"),
+            '%' => path.push_str("%25"),
+            '&' => path.push_str("%26"),
+            c => path.push(c),
+        }
+    }
+    format!("https://oldschool.runescape.wiki/w/{path}")
+}
+
+#[derive(Deserialize)]
+struct SearchResponse {
+    #[serde(default)]
+    query: Option<SearchQuery>,
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    #[serde(default)]
+    pages: std::collections::HashMap<String, SearchPage>,
+}
+
+#[derive(Deserialize)]
+struct SearchPage {
+    title: String,
+    #[serde(default)]
+    index: u32,
+    #[serde(default)]
+    extract: String,
+}
+
 #[derive(Deserialize)]
 struct BucketResponse {
     #[serde(default)]
@@ -47,6 +92,39 @@ impl WikiClient {
             http,
             api: api.into(),
         }
+    }
+
+    /// Search the wiki and return the best matches with the first few
+    /// sentences of each page. One request.
+    pub async fn search(&self, query: &str, limit: usize) -> Result<Vec<WikiPage>> {
+        let limit = limit.clamp(1, 10).to_string();
+        let req = self.http.get(&self.api).query(&[
+            ("action", "query"),
+            ("format", "json"),
+            ("generator", "search"),
+            ("gsrsearch", query),
+            ("gsrlimit", limit.as_str()),
+            ("prop", "extracts"),
+            ("exintro", "1"),
+            ("explaintext", "1"),
+            ("exsentences", "3"),
+            ("exlimit", limit.as_str()),
+            ("redirects", "1"),
+        ]);
+        let resp: SearchResponse = get_json(req).await?;
+        let mut pages: Vec<SearchPage> = resp
+            .query
+            .map(|q| q.pages.into_values().collect())
+            .unwrap_or_default();
+        pages.sort_by_key(|p| p.index);
+        Ok(pages
+            .into_iter()
+            .map(|p| WikiPage {
+                url: page_url(&p.title),
+                extract: p.extract.trim().to_string(),
+                title: p.title,
+            })
+            .collect())
     }
 
     /// Every money-making guide, a few requests in total (500 per request).

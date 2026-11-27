@@ -8,7 +8,7 @@ Nov 25, 2026 · @Antulio
 > - Account types: **normal accounts only for now**. Ironman, hardcore, ultimate and group ironman are deferred.
 > - Prices API: **v2** (`prices.runescape.wiki/api/v2/osrs`). Its `/5m` and `/1h` averages are fractional, unlike v1.
 > - Install: `scripts/install.sh` / `install.ps1` build from source until 1.0 (no published releases before then); `install-ai` uses LM Studio if present, otherwise Ollama; the app picks and downloads the model.
-> - Status: phases 0 and 1 done (WikiSync included); phase 2 done. 38 hand-checked methods in `data/money` plus an on-device import of the wiki's ~650 guides (`osrs data update`), with golden tests for a maxed, a mid-level and a fresh free-to-play account.
+> - Status: phases 0 to 3 done. Phase 3: `osrs chat` and the desktop Ask screen, six tools, slash commands, and a 52-question offline eval (`osrs-eval`); Gemma 4 E4B scores 100% tool choice with no made-up numbers and is the recommended model. Phase 2: 38 hand-checked methods in `data/money` plus an on-device import of the wiki's ~650 guides (`osrs data update`), with golden tests for a maxed, a mid-level and a fresh free-to-play account.
 > - Cross-platform: the app only talks HTTP to the model runner, so GPU support (CUDA, ROCm, Vulkan, Metal, CPU) comes from Ollama / LM Studio / llama.cpp. We're asking the community for platform reports.
 
 ## Overview

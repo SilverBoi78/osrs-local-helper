@@ -3162,6 +3162,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "osrs-eval"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "osrs-data",
+ "osrs-llm",
+ "osrs-store",
+ "osrs-tools",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "wiremock",
+]
+
+[[package]]
 name = "osrs-llm"
 version = "0.1.0"
 dependencies = [
@@ -3200,6 +3218,7 @@ version = "0.1.0"
 dependencies = [
  "osrs-data",
  "osrs-engine",
+ "osrs-llm",
  "osrs-store",
  "serde",
  "serde_json",

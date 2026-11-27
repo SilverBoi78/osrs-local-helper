@@ -1,0 +1,27 @@
+[package]
+name = "osrs-eval"
+description = "Measures how well local models call the helper's tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+osrs-data.workspace = true
+osrs-llm.workspace = true
+osrs-store.workspace = true
+osrs-tools.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+toml.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true

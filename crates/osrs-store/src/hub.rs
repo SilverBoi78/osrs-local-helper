@@ -13,7 +13,7 @@ use osrs_data::hiscores::normalize_name;
 use osrs_data::prices::{AverageSnapshot, search_items};
 use osrs_data::{
     HiscoresClient, ItemMapping, LatestPrice, Player, PricesClient, SyncData, WikiClient,
-    WikiGuide, WikiSyncClient,
+    WikiGuide, WikiPage, WikiSyncClient,
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -28,6 +28,7 @@ pub mod ttl {
     pub const WIKISYNC: i64 = 60 * 60;
     /// The wiki guide snapshot is rebuilt weekly (or on `osrs data update`).
     pub const GUIDES: i64 = 7 * 24 * 60 * 60;
+    pub const WIKI_SEARCH: i64 = 24 * 60 * 60;
 }
 
 const GUIDES_KEY: &str = "wiki:money_guides";
@@ -298,6 +299,23 @@ impl Hub {
             Refresh::Force,
             || client.money_guides(),
         )
+        .await
+    }
+
+    /// Search the wiki. Results are cached for a day.
+    pub async fn wiki_search(&self, query: &str) -> Result<Fresh<Vec<WikiPage>>> {
+        let Some(client) = &self.wiki else {
+            return Ok(Fresh {
+                value: Vec::new(),
+                fetched_at: now(),
+                origin: Origin::Cache,
+            });
+        };
+        let query = query.trim();
+        let key = format!("wiki:search:{}", query.to_lowercase());
+        self.cached(&key, ttl::WIKI_SEARCH, Refresh::IfStale, || {
+            client.search(query, 3)
+        })
         .await
     }
 

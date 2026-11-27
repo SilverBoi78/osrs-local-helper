@@ -113,8 +113,13 @@ function skills(p) {
   const tiles = p.skills.map((s) => {
     const known = s.level != null;
     let sub = "Not ranked on the hiscores yet";
-    if (known) sub = s.xpToNext == null ? `${fmt.compact(s.xp)} XP` : `${fmt.n(s.xpToNext)} XP to ${s.level + 1}`;
-    const title = known ? `${s.name}: ${fmt.n(s.xp)} XP, rank ${fmt.n(s.rank)}` : `${s.name}: level unknown`;
+    if (s.fromWikiSync) sub = "From WikiSync";
+    else if (known) sub = s.xpToNext == null ? `${fmt.compact(s.xp)} XP` : `${fmt.n(s.xpToNext)} XP to ${s.level + 1}`;
+    const title = s.fromWikiSync
+      ? `${s.name}: level ${s.level} from WikiSync (too low for the hiscores to rank)`
+      : known
+        ? `${s.name}: ${fmt.n(s.xp)} XP, rank ${fmt.n(s.rank)}`
+        : `${s.name}: level unknown`;
     return h(
       "div",
       { class: `skill cat-${s.category ?? "none"} ${known ? "" : "unknown"}`, title },

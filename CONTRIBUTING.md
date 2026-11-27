@@ -13,12 +13,14 @@ crates/
   osrs-data      API clients and typed models (hiscores, prices)
   osrs-store     config file, SQLite cache, cache-aware Hub
   osrs-engine    the maths: XP table, combat level, GE tax, money-making ranking
-  osrs-tools     features that combine data and engine (money report now; chat tools in phase 3)
-  osrs-llm       local model detection and the OpenAI-compatible client
+  osrs-tools     features that combine data and engine: money report, chat tools, slash commands
+  osrs-llm       model detection, the OpenAI-compatible chat client and the agent loop
   osrs-cli       the `osrs` command
+  osrs-eval      scores how well a local model calls the tools (not shipped)
   osrs-desktop   Tauri v2 app; the UI is in crates/osrs-desktop/ui
 data/money       hand-checked money-making methods (CC BY-NC-SA 3.0, from the wiki)
 data/models.toml the local models the app recommends
+data/eval        chat eval questions and the tool each should call
 scripts/         install, AI setup and uninstall scripts (.sh and .ps1)
 docs/PLAN.md     the multi-phase plan
 ```
@@ -39,6 +41,17 @@ Tests never touch the network. API responses are recorded in `crates/osrs-data/t
 
 The money engine has **golden tests** (`crates/osrs-engine/tests/golden.rs`): the full ranked report for fixture accounts at recorded prices, saved as snapshots. If your change moves a ranking, the test fails and shows the diff. Check the new ranking makes sense, then accept it with `INSTA_UPDATE=always cargo test -p osrs-engine --test golden` and commit the updated `.snap` files.
 
+## Testing a model with the chat eval
+
+`osrs-eval` asks a model the 52 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data, so only your model server is involved:
+
+```sh
+cargo run -p osrs-eval -- --model google/gemma-4-e4b          # first server found
+cargo run -p osrs-eval -- --endpoint http://localhost:11434/v1 --model qwen3:8b
+```
+
+Add `--verbose` to see every answer and `--out results.json` to save them. If your model scores well, add its `tested` line to [`data/models.toml`](data/models.toml) and its row to the README. Questions a model got wrong for you make good new cases.
+
 On Linux, the desktop crate needs the WebKitGTK packages listed in the README.
 
 ## Working on the UI
@@ -52,7 +65,7 @@ Design goals: simple, calm, uncluttered. Show the few numbers that matter, put d
 
 ## Ground rules
 
-- Every number shown to a player comes from a tool or engine result, and links back to its source where possible.
+- Every number shown to a player comes from a tool or engine result, and links back to its source where possible. The chat checks this: numbers in an answer that no tool returned are flagged under the answer.
 - "Unknown" is a valid answer. Never treat an unknown requirement as met.
 - Be a good API citizen: use bulk endpoints, cache, and keep the descriptive User-Agent.
 - Never touch the game client.
