@@ -94,7 +94,7 @@ We want the app to run well everywhere, but we can only test what we own. If you
 
 | OS | Desktop | GPU | Model runner | Result |
 | --- | --- | --- | --- | --- |
-| CachyOS (Arch) | KDE Plasma, Wayland | AMD Radeon RX 9070 XT | — | ✅ App and CLI run |
+| CachyOS (Arch) | KDE Plasma, Wayland | AMD Radeon RX 9070 XT | LM Studio 0.4.28 (Vulkan engine), Gemma 4 E4B | ✅ App and CLI run, model detected, tool calls work |
 | Windows 11 | — | any | any | ❓ needs testers |
 | macOS (Apple Silicon) | — | M-series | any | ❓ needs testers |
 | macOS (Intel) | — | any | any | ❓ needs testers |

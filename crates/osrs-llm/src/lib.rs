@@ -108,10 +108,25 @@ impl OpenAiClient {
             .json()
             .await
             .map_err(|e| LlmError::Decode(self.base_url.clone(), e))?;
-        let mut models: Vec<String> = list.data.into_iter().map(|m| m.id).collect();
+        let mut models: Vec<String> = list
+            .data
+            .into_iter()
+            .map(|m| m.id)
+            .filter(|id| !is_embedding_model(id))
+            .collect();
         models.sort();
         Ok(models)
     }
+}
+
+/// Embedding and reranking models show up in `/models` too, but they can't
+/// chat. The OpenAI-compatible listing doesn't say what a model is for, so
+/// go by the naming conventions the runners use (`nomic-embed-text`,
+/// `text-embedding-...`, `bge-...`, `...-reranker`).
+pub fn is_embedding_model(id: &str) -> bool {
+    let id = id.to_ascii_lowercase();
+    let name = id.rsplit('/').next().unwrap_or(&id);
+    id.contains("embed") || id.contains("rerank") || name.starts_with("bge-")
 }
 
 /// Guess the server kind from its URL, falling back to [`ServerKind::Custom`].
@@ -172,7 +187,7 @@ mod tests {
         Mock::given(method("GET"))
             .and(path("/v1/models"))
             .respond_with(ResponseTemplate::new(200).set_body_string(
-                r#"{"object":"list","data":[{"id":"qwen3:8b","object":"model"},{"id":"llama3.2:3b","object":"model"}]}"#,
+                r#"{"object":"list","data":[{"id":"qwen3:8b","object":"model"},{"id":"text-embedding-nomic-embed-text-v1.5","object":"model"},{"id":"llama3.2:3b","object":"model"}]}"#,
             ))
             .mount(&server)
             .await;
@@ -193,6 +208,21 @@ mod tests {
                 .await
                 .is_none()
         );
+    }
+
+    #[test]
+    fn embedding_models_are_recognised() {
+        for id in [
+            "text-embedding-nomic-embed-text-v1.5",
+            "nomic-embed-text:latest",
+            "BAAI/bge-m3",
+            "qwen3-reranker-4b",
+        ] {
+            assert!(is_embedding_model(id), "{id}");
+        }
+        for id in ["qwen/qwen3.8-27b", "google/gemma-4-e4b", "llama3.1:8b"] {
+            assert!(!is_embedding_model(id), "{id}");
+        }
     }
 
     #[test]
