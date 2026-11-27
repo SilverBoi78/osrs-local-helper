@@ -6,6 +6,10 @@
 //! runs; this crate only speaks HTTP to it, so it works on any OS and any GPU
 //! that server supports.
 
+pub mod catalog;
+pub mod download;
+pub mod hardware;
+
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +23,8 @@ pub enum LlmError {
     Status { url: String, status: u16 },
     #[error("model server at {0} sent a response we couldn't read")]
     Decode(String, #[source] reqwest::Error),
+    #[error("download failed: {0}")]
+    Download(String),
 }
 
 /// Known local model servers.

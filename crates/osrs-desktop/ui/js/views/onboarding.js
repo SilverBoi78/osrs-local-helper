@@ -1,5 +1,6 @@
 import { api } from "../api.js";
 import { h, busy } from "../dom.js";
+import { aiSetup } from "./ai-setup.js";
 
 export function onboarding(ctx) {
   const root = h("div", { class: "onboarding" });
@@ -56,13 +57,10 @@ export function onboarding(ctx) {
   }
 
   function stepModel() {
-    let chosen = null;
-    const body = h("div", {}, h("div", { class: "skeleton", style: { height: "56px" } }));
-    const finish = h("button", { class: "btn primary block" }, "Finish");
-    finish.addEventListener("click", async () => {
-      if (chosen) await api.setModel(chosen.baseUrl, chosen.model);
-      await ctx.start();
-    });
+    const ready = !!ctx.info?.model;
+    const finish = h("button", { class: `btn block ${ready ? "primary" : ""}` }, ready ? "Finish" : "Skip for now");
+    finish.addEventListener("click", () => ctx.start());
+    const skip = h("p", { class: "fineprint", style: { marginTop: "12px" } }, "You can change this any time in Settings.");
 
     frame(
       2,
@@ -70,46 +68,16 @@ export function onboarding(ctx) {
       h(
         "p",
         { class: "lead" },
-        "Optionally, connect a local AI model to chat about your account. Everything else works without one.",
+        "Want to chat about your account? Pick a local AI model. It runs on your computer, and everything else works without one.",
       ),
-      body,
+      aiSetup(ctx, {
+        onChange: () => {
+          finish.textContent = "Finish";
+          finish.classList.add("primary");
+        },
+      }),
       h("div", { style: { marginTop: "18px" } }, finish),
-    );
-
-    api.detectModels().then(
-      (servers) => {
-        const options = servers.flatMap((s) => s.models.map((model) => ({ ...s, model })));
-        if (!options.length) {
-          body.replaceChildren(
-            h(
-              "p",
-              { class: "muted", style: { margin: 0 } },
-              servers.length
-                ? `${servers[0].label} is running but has no models yet. You can add one later in Settings.`
-                : "No model server found. That's fine — you can set up Ollama, LM Studio or llama.cpp any time and connect it in Settings.",
-            ),
-          );
-          return;
-        }
-        chosen = options[0];
-        const rows = options.slice(0, 5).map((opt, i) => {
-          const radio = h("input", { type: "radio", name: "model", checked: i === 0 });
-          const row = h(
-            "label",
-            { class: `option ${i === 0 ? "selected" : ""}` },
-            radio,
-            h("div", {}, h("div", {}, opt.model), h("div", { class: "hint" }, opt.label)),
-          );
-          radio.addEventListener("change", () => {
-            chosen = opt;
-            rows.forEach((r) => r.classList.remove("selected"));
-            row.classList.add("selected");
-          });
-          return row;
-        });
-        body.replaceChildren(...rows);
-      },
-      () => body.replaceChildren(h("p", { class: "muted" }, "Couldn't check for model servers.")),
+      skip,
     );
   }
 }

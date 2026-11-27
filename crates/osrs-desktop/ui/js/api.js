@@ -16,6 +16,14 @@ export const api = {
   detectModels: () => invoke("detect_models"),
   setModel: (endpoint, model) => invoke("set_model", { endpoint, model }),
   clearCache: () => invoke("clear_cache"),
+  aiRecommendation: () => invoke("ai_recommendation"),
+  /** Download a model; `onProgress` gets {status, completed, total, done}. */
+  downloadModel: (baseUrl, kind, model, onProgress) => {
+    if (!tauri) return invoke("download_model", { baseUrl, kind, model, onProgress });
+    const channel = new tauri.core.Channel();
+    channel.onmessage = onProgress;
+    return invoke("download_model", { baseUrl, kind, model, onProgress: channel });
+  },
   openUrl: (url) => (tauri ? tauri.opener.openUrl(url) : window.open(url, "_blank")),
 };
 

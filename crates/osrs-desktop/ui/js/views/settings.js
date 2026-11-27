@@ -1,6 +1,6 @@
 import { api } from "../api.js";
-import { busy, h, icon, toast } from "../dom.js";
-import { icons } from "../icons.js";
+import { busy, h, toast } from "../dom.js";
+import { aiSetup } from "./ai-setup.js";
 
 const REPO = "https://github.com/SilverBoi78/osrs-local-helper";
 
@@ -57,96 +57,69 @@ function model(ctx) {
     spellcheck: false,
   });
   const modelSelect = h("select", { class: "select", id: "model" });
-  const found = h("div");
-  const scan = h("button", { class: "btn", type: "button" }, icon(icons.refresh), "Scan again");
-  const save = h("button", { class: "btn primary", type: "submit" }, "Save");
+  const save = h("button", { class: "btn", type: "submit" }, "Save");
 
-  const fillModels = (models) => {
+  const fillModels = () => {
+    const server = ctx.servers?.find((s) => s.baseUrl === (endpoint.value || ctx.info.modelEndpoint));
     const current = ctx.info.model;
-    const list = models.length ? models : current ? [current] : [];
+    const list = server?.models?.length ? server.models : current ? [current] : [];
     modelSelect.replaceChildren(
       h("option", { value: "" }, list.length ? "Choose a model" : "No models found"),
       ...list.map((m) => h("option", { value: m, selected: m === current }, m)),
     );
   };
+  endpoint.addEventListener("change", fillModels);
 
-  const drawServers = (servers) => {
-    if (!servers.length) {
-      found.replaceChildren(
-        h(
-          "div",
-          { class: "server" },
-          h("span", { class: "dot" }),
-          h("div", { class: "grow" }, h("div", {}, "No model server running"), h("div", { class: "hint" }, "Start Ollama, LM Studio or llama.cpp, then scan again.")),
-        ),
-      );
-      fillModels([]);
-      return;
-    }
-    found.replaceChildren(
-      ...servers.map((s) => {
-        const use = h("button", { class: "btn", type: "button" }, "Use");
-        use.addEventListener("click", () => {
-          endpoint.value = s.baseUrl;
-          fillModels(s.models);
-        });
-        return h(
-          "div",
-          { class: "server" },
-          h("span", { class: "dot on" }),
-          h(
-            "div",
-            { class: "grow" },
-            h("div", {}, s.label),
-            h("div", { class: "hint" }, `${s.baseUrl} · ${s.models.length} model${s.models.length === 1 ? "" : "s"}`),
-          ),
-          use,
-        );
+  const setup = h("div");
+  const drawSetup = () => {
+    setup.replaceChildren(
+      aiSetup(ctx, {
+        onChange: () => {
+          endpoint.value = ctx.info.modelEndpoint ?? "";
+          fillModels();
+        },
       }),
     );
-    const match = servers.find((s) => s.baseUrl === (endpoint.value || ctx.info.modelEndpoint)) ?? servers[0];
-    if (!endpoint.value) endpoint.value = match.baseUrl;
-    fillModels(match.models);
+    fillModels();
   };
-
-  scan.addEventListener("click", () => busy(scan, async () => drawServers(await ctx.rescanModels())));
-  if (ctx.servers) drawServers(ctx.servers);
-  else {
-    found.append(h("div", { class: "skeleton", style: { height: "58px", marginBottom: "14px" } }));
-    ctx.rescanModels().then(drawServers);
-  }
+  drawSetup();
 
   return h(
-    "form",
-    {
-      class: "card",
-      onsubmit: async (e) => {
-        e.preventDefault();
-        await busy(save, () => api.setModel(endpoint.value, modelSelect.value || null));
-        ctx.info.modelEndpoint = endpoint.value.trim().replace(/\/+$/, "") || null;
-        ctx.info.model = modelSelect.value || null;
-        ctx.updateSidebar();
-        toast("Model settings saved");
-      },
-    },
+    "div",
+    { class: "card" },
     h("h2", {}, "Local AI model"),
     h(
       "p",
       { class: "lead" },
-      "Optional. Runs on your own computer through Ollama, LM Studio or llama.cpp — on any GPU they support, or on the CPU.",
+      "Optional. Runs on your own computer through Ollama, LM Studio or llama.cpp — on any GPU they support, or on the processor.",
     ),
-    found,
+    setup,
     h(
-      "div",
-      { class: "row", style: { alignItems: "flex-end" } },
-      h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "endpoint" }, "Server address"), endpoint),
-      h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "model" }, "Model"), modelSelect),
-    ),
-    h(
-      "div",
-      { class: "row", style: { marginTop: "16px", justifyContent: "space-between" } },
-      h("p", { class: "hint" }, "Chat is coming in the next update; your choice is saved for it."),
-      h("div", { class: "row" }, scan, save),
+      "details",
+      { class: "advanced" },
+      h("summary", {}, "Advanced: choose a server and model by hand"),
+      h(
+        "form",
+        {
+          onsubmit: async (e) => {
+            e.preventDefault();
+            await busy(save, () => api.setModel(endpoint.value, modelSelect.value || null));
+            ctx.info.modelEndpoint = endpoint.value.trim().replace(/\/+$/, "") || null;
+            ctx.info.model = modelSelect.value || null;
+            ctx.updateSidebar();
+            drawSetup();
+            toast("Model settings saved");
+          },
+        },
+        h(
+          "div",
+          { class: "row", style: { alignItems: "flex-end" } },
+          h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "endpoint" }, "Server address"), endpoint),
+          h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "model" }, "Model"), modelSelect),
+          save,
+        ),
+        h("p", { class: "hint", style: { marginTop: "10px" } }, "Any OpenAI-compatible server works. Chat arrives in an upcoming update."),
+      ),
     ),
   );
 }

@@ -1,0 +1,100 @@
+# Runs the real install scripts on fresh Linux, macOS and Windows machines:
+# install from source, check the app and CLI work, then uninstall.
+name: Installers
+
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/**", ".github/workflows/installers.yml", "Cargo.lock"]
+  pull_request:
+    paths: ["scripts/**", ".github/workflows/installers.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+  unix:
+    name: install.sh (${{ matrix.os }})
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Point the installer at this commit
+        run: git branch -f ci-install HEAD
+      - name: Dry run changes nothing
+        run: |
+          bash scripts/install.sh --dry-run --yes --no-ai
+          test ! -e ~/.osrs-local-helper
+      - name: Install from source
+        env:
+          OSRS_HELPER_GIT_URL: file://${{ github.workspace }}
+        run: bash scripts/install.sh --yes --no-ai --ref ci-install
+      - name: Check the install
+        run: |
+          ~/.local/bin/osrs --version
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            test -x ~/.local/bin/osrs-local-helper
+            test -f ~/.local/share/applications/io.github.silverboi78.osrslocalhelper.desktop
+          else
+            test -x ~/Applications/"OSRS Local Helper.app"/Contents/MacOS/osrs-local-helper
+            plutil -lint ~/Applications/"OSRS Local Helper.app"/Contents/Info.plist
+          fi
+      - name: AI setup script (dry run)
+        run: bash scripts/install-ai.sh --dry-run --yes
+      - name: Uninstall
+        run: |
+          bash ~/.osrs-local-helper/source/scripts/uninstall.sh --yes
+          test ! -e ~/.local/bin/osrs
+          test ! -e ~/.osrs-local-helper
+
+  windows:
+    name: install.ps1 (windows-latest)
+    needs: lint
+    runs-on: windows-latest
+    defaults:
+      run:
+        # Windows PowerShell 5.1, which is what players have by default.
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - name: Parse every script
+        run: |
+          foreach ($f in Get-ChildItem scripts\*.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | Format-List; throw "parse errors in $($f.Name)" }
+            Write-Host "ok $($f.Name)"
+          }
+      - name: Point the installer at this commit
+        run: git branch -f ci-install HEAD
+      - name: Install from source
+        env:
+          OSRS_HELPER_GIT_URL: ${{ github.workspace }}
+        run: .\scripts\install.ps1 -Yes -NoAI -Ref ci-install
+      - name: Check the install
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\OSRS Local Helper"
+          & (Join-Path $dir "osrs.exe") --version
+          if ($LASTEXITCODE -ne 0) { throw "osrs.exe failed" }
+          if (-not (Test-Path (Join-Path $dir "osrs-local-helper.exe"))) { throw "app missing" }
+          if (-not (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\OSRS Local Helper.lnk"))) { throw "shortcut missing" }
+      - name: AI setup script (dry run)
+        run: .\scripts\install-ai.ps1 -DryRun -Yes
+      - name: Uninstall
+        run: |
+          & (Join-Path $env:USERPROFILE ".osrs-local-helper\source\scripts\uninstall.ps1") -Yes
+          if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\OSRS Local Helper")) { throw "app still installed" }

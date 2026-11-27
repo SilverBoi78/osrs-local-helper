@@ -1,0 +1,49 @@
+# Models the app recommends, smallest to largest.
+#
+# PROVISIONAL: these are sensible tool-calling models picked by size. The
+# phase 3 eval harness will measure tool-call accuracy and replace these with
+# measured picks. Sizes are the Q4 download size from the Ollama registry.
+#
+# min_memory_gb is the GPU memory (or, on Apple Silicon, the share of unified
+# memory) the model needs to run comfortably with room for context.
+# Contributors: add a model by copying a block; keep the list sorted by size.
+
+[[model]]
+name = "Qwen3 1.7B"
+ollama = "qwen3:1.7b"
+lmstudio = "qwen/qwen3-1.7b"
+download_gb = 1.4
+min_memory_gb = 0
+note = "Runs on almost anything, including the CPU. Basic answers."
+
+[[model]]
+name = "Qwen3 4B"
+ollama = "qwen3:4b"
+lmstudio = "qwen/qwen3-4b"
+download_gb = 2.5
+min_memory_gb = 4
+note = "Small and quick. Good for computers without a strong GPU."
+
+[[model]]
+name = "Qwen3 8B"
+ollama = "qwen3:8b"
+lmstudio = "qwen/qwen3-8b"
+download_gb = 5.2
+min_memory_gb = 7
+note = "A good balance for 8 GB graphics cards."
+
+[[model]]
+name = "Qwen3 14B"
+ollama = "qwen3:14b"
+lmstudio = "qwen/qwen3-14b"
+download_gb = 9.3
+min_memory_gb = 12
+note = "Smarter answers for 12-16 GB graphics cards."
+
+[[model]]
+name = "Qwen3.8 27B"
+ollama = "qwen3.8:27b"
+lmstudio = "qwen/qwen3.8-27b"
+download_gb = 17.7
+min_memory_gb = 20
+note = "The best answers, for 24 GB graphics cards or Macs with lots of memory."

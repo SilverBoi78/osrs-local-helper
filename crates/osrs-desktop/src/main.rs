@@ -31,6 +31,8 @@ fn main() {
             commands::detect_models,
             commands::set_model,
             commands::clear_cache,
+            commands::ai_recommendation,
+            commands::download_model,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSRS Local Helper");

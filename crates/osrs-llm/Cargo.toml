@@ -9,7 +9,12 @@ authors.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+tokio.workspace = true
 futures.workspace = true
+sysinfo.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tracing.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 thiserror.workspace = true

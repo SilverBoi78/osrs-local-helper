@@ -12,6 +12,12 @@ rust-version.workspace = true
 name = "osrs-local-helper"
 path = "src/main.rs"
 
+[features]
+# Embeds the UI in the binary. `cargo tauri build` turns it on by itself;
+# plain `cargo build` (the from-source installer) must pass
+# `--features custom-protocol`, or the app looks for the UI on disk.
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build.workspace = true
 

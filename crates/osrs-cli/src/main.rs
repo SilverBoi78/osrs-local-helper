@@ -1,6 +1,8 @@
 //! `osrs`: the command-line front end. It is the first UI and stays around as
 //! a power-user tool; everything it shows comes from the shared crates.
 
+mod ai;
+
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -47,6 +49,11 @@ enum Command {
         #[arg(long)]
         endpoint: Option<String>,
     },
+    /// Set up a local AI model that fits this computer.
+    Ai {
+        #[command(subcommand)]
+        action: AiAction,
+    },
     /// View or change settings.
     Config {
         #[command(subcommand)]
@@ -72,6 +79,21 @@ enum ConfigAction {
         /// OpenAI-compatible base URL, e.g. http://localhost:11434/v1
         endpoint: String,
         model: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum AiAction {
+    /// Show this computer's GPU and memory, and the model we'd suggest.
+    Hardware,
+    /// Download the suggested model (or --model) into Ollama or LM Studio.
+    Setup {
+        /// A model from the catalog (e.g. qwen3:8b) or any id your runner knows.
+        #[arg(long)]
+        model: Option<String>,
+        /// Don't ask before downloading.
+        #[arg(long, short)]
+        yes: bool,
     },
 }
 
@@ -107,6 +129,12 @@ async fn main() -> Result<()> {
         }
         Command::Price { query, refresh } => price(&hub(&config)?, &query.join(" "), refresh).await,
         Command::Models { endpoint } => models(&config, endpoint).await,
+        Command::Ai { action } => match action {
+            AiAction::Hardware => ai::hardware_report(&config).await,
+            AiAction::Setup { model, yes } => {
+                ai::setup(&mut config, &config_path, model, yes).await
+            }
+        },
         Command::Config { action } => match action {
             ConfigAction::Show => {
                 print!("{}", toml::to_string_pretty(&config)?);

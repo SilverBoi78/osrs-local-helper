@@ -34,59 +34,87 @@ The full roadmap is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Install
 
-Pre-built downloads for Windows, macOS and Linux will be on the [Releases](https://github.com/SilverBoi78/osrs-local-helper/releases) page. Until the first release, build from source as shown below. It takes a few minutes.
+One command installs the app for your user. It explains each step and asks before changing anything.
 
-### Build from source
+**Linux and macOS** (in a terminal):
 
-1. Install [Rust](https://rustup.rs) (stable).
-2. Install the system libraries Tauri needs:
+```sh
+curl -fsSL https://raw.githubusercontent.com/SilverBoi78/osrs-local-helper/main/scripts/install.sh | bash
+```
 
-   | System | Command |
-   | --- | --- |
-   | Arch, CachyOS, Manjaro | `sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl libappindicator-gtk3 librsvg xdotool` |
-   | Debian, Ubuntu, Mint | `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev` |
-   | Fedora | `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel` and `sudo dnf group install "c-development"` |
-   | macOS | `xcode-select --install` |
-   | Windows | [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) ("Desktop development with C++"). WebView2 already ships with Windows 10 and 11. |
+**Windows** (in PowerShell):
 
-   The [Tauri prerequisites guide](https://v2.tauri.app/start/prerequisites/) covers other systems.
-3. Clone and run:
+```powershell
+irm https://raw.githubusercontent.com/SilverBoi78/osrs-local-helper/main/scripts/install.ps1 | iex
+```
 
-   ```sh
-   git clone https://github.com/SilverBoi78/osrs-local-helper
-   cd osrs-local-helper
-   cargo run --release -p osrs-desktop
-   ```
+Rather read a script before running it? Good habit. They're short and commented: [install.sh](scripts/install.sh), [install.ps1](scripts/install.ps1).
 
-You don't need Node.js. The interface is plain HTML, CSS and JavaScript with no build step, so the Rust toolchain is all it takes.
+**What the installer does:**
 
-To make an installer (`.deb`, `.rpm`, `.AppImage`, `.dmg`, `.msi`, `.exe`), install the Tauri CLI with `cargo install tauri-cli --locked`, then run `cargo tauri build` inside `crates/osrs-desktop`.
+1. Checks for the tools needed to build the app (git, a C compiler, Rust, and on Linux the WebKitGTK libraries), and offers to install anything missing.
+2. Downloads the source code to `~/.osrs-local-helper/source`.
+3. Builds the app. That takes 5-10 minutes the first time.
+4. Installs it for your user only (no admin rights needed for this step), with a menu or Start menu entry and the `osrs` command.
+5. Asks whether you want a local AI model too. See [Local AI](#local-ai-models-any-os-any-gpu).
+
+Until version 1.0 the installer builds from source, because we don't publish ready-made downloads while the app is still being tested. After 1.0, `--prebuilt` (or `-Prebuilt` on Windows) will download a finished build instead.
+
+**Remove it** with `bash ~/.osrs-local-helper/source/scripts/uninstall.sh`, or `uninstall.ps1` on Windows. It removes everything it added and asks before deleting your settings.
+
+<details>
+<summary>Installer options and manual build</summary>
+
+| Option (`.sh` / `.ps1`) | What it does |
+| --- | --- |
+| `--dry-run` / `-DryRun` | Show every step and command; change nothing |
+| `--yes` / `-Yes` | Don't ask; accept every step |
+| `--with-ai` / `-WithAI`, `--no-ai` / `-NoAI` | Run or skip the AI setup without asking |
+| `--ref NAME` / `-Ref NAME` | Build a branch, tag or commit other than `main` |
+
+To pass options with the one-liner: `curl -fsSL …/install.sh | bash -s -- --dry-run`, or on Windows `& ([scriptblock]::Create((irm …/install.ps1))) -DryRun`.
+
+**Manual build:** install [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system, then:
+
+```sh
+git clone https://github.com/SilverBoi78/osrs-local-helper
+cd osrs-local-helper
+cargo run --release -p osrs-desktop
+```
+
+You don't need Node.js. The interface is plain HTML, CSS and JavaScript with no build step. To make installers (`.deb`, `.rpm`, `.AppImage`, `.dmg`, `.msi`, `.exe`), run `cargo install tauri-cli --locked`, then `cargo tauri build` inside `crates/osrs-desktop`.
+
+</details>
 
 ### Command line
 
-There is also a CLI for power users:
+The installer also adds `osrs`, a command line tool for power users:
 
 ```sh
-cargo install --path crates/osrs-cli   # installs the `osrs` command
-
 osrs config player "Your Name"
 osrs player                 # your stats (add --activities for bosses and clues)
 osrs price abyssal whip     # live GE price
-osrs models                 # find local model servers
+osrs money                  # money makers you can do right now
+osrs ai setup               # pick and download a model that fits your computer
 ```
 
 ## Local AI models: any OS, any GPU
 
 The helper never runs a model itself. It talks to a model **runner** over the standard OpenAI-compatible HTTP API, and the runner deals with your hardware. So the app works with whatever GPU your runner supports, or with no GPU at all.
 
+**Setting it up:**
+
+1. **A runner.** If you already use LM Studio, the helper uses it. Otherwise the installer offers to install [Ollama](https://ollama.com) (free and open source) with Ollama's official installer. You can also run `scripts/install-ai.sh` (or `install-ai.ps1`) on its own at any time.
+2. **A model.** The app checks your GPU and memory and suggests a model that fits, showing the download size first. Download it in the app (Settings → Local AI model) or with `osrs ai setup`. The suggestions live in [data/models.toml](data/models.toml) and are provisional until the chat eval (phase 3) measures which models call tools most reliably.
+
 | Runner | Default address | Hardware (see each project's docs for current support) |
 | --- | --- | --- |
-| [Ollama](https://ollama.com) | `http://localhost:11434/v1` | NVIDIA (CUDA), AMD (ROCm), Apple Silicon (Metal), CPU |
+| [Ollama](https://ollama.com) | `http://localhost:11434/v1` | NVIDIA (CUDA), AMD (ROCm, or Vulkan), Intel (Vulkan), Apple Silicon (Metal), CPU |
 | [LM Studio](https://lmstudio.ai) | `http://localhost:1234/v1` | NVIDIA, AMD and Intel (Vulkan / CUDA / ROCm), Apple Silicon (Metal/MLX), CPU |
 | [llama.cpp server](https://github.com/ggml-org/llama.cpp) | `http://localhost:8080/v1` | CUDA, ROCm/HIP, Vulkan, Metal, SYCL, CPU |
 | Anything else OpenAI-compatible | set it in Settings | — |
 
-The app finds all three on their default ports. No GPU? Small models run on the CPU, and every screen works without a model anyway.
+No GPU? Small models run on the processor, and every screen works without a model anyway.
 
 ## Help us test
 

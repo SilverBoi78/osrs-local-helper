@@ -3,10 +3,13 @@
 
 use osrs_data::{Player, hiscores::normalize_name};
 use osrs_engine::{CombatLevel, GeTax, SkillCategory, combat_level, skill_category, xp};
-use osrs_llm::ModelServer;
+use osrs_llm::catalog::Recommendation;
+use osrs_llm::download::Progress;
+use osrs_llm::{ModelServer, ServerKind};
 use osrs_store::{Fresh, Origin, Refresh};
 use serde::Serialize;
 use tauri::State;
+use tauri::ipc::Channel;
 
 use crate::state::AppState;
 
@@ -275,4 +278,35 @@ pub fn set_model(
 #[tauri::command]
 pub fn clear_cache(state: State<'_, AppState>) -> CmdResult<()> {
     state.hub.clear_cache().map_err(|e| message(&e))
+}
+
+/// What this computer can run, and the model we suggest for it.
+#[tauri::command]
+pub async fn ai_recommendation() -> CmdResult<Recommendation> {
+    // Reading GPU info can touch drivers; keep it off the async threads.
+    let hardware = tauri::async_runtime::spawn_blocking(osrs_llm::hardware::detect)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(osrs_llm::catalog::recommend(hardware))
+}
+
+/// Download a model into the given server, streaming progress to the UI,
+/// then make it the model the app uses.
+#[tauri::command]
+pub async fn download_model(
+    state: State<'_, AppState>,
+    base_url: String,
+    kind: ServerKind,
+    model: String,
+    on_progress: Channel<Progress>,
+) -> CmdResult<()> {
+    osrs_llm::download::pull(&state.http, kind, &base_url, &model, |p| {
+        let _ = on_progress.send(p);
+    })
+    .await
+    .map_err(|e| message(&e))?;
+    state.update_config(|c| {
+        c.model.endpoint = Some(base_url.trim_end_matches('/').to_string());
+        c.model.model = Some(model);
+    })
 }

@@ -83,6 +83,27 @@ export async function mock(cmd, args = {}) {
       return null;
     case "clear_cache":
       return null;
+    case "ai_recommendation": {
+      const models = [
+        { name: "Qwen3 4B", ollama: "qwen3:4b", lmstudio: "qwen/qwen3-4b", downloadGb: 2.5, minMemoryGb: 4, note: "Small and quick." },
+        { name: "Qwen3 8B", ollama: "qwen3:8b", lmstudio: "qwen/qwen3-8b", downloadGb: 5.2, minMemoryGb: 7, note: "A good balance for 8 GB graphics cards." },
+        { name: "Qwen3 14B", ollama: "qwen3:14b", lmstudio: "qwen/qwen3-14b", downloadGb: 9.3, minMemoryGb: 12, note: "Smarter answers for 12-16 GB graphics cards." },
+      ];
+      return {
+        hardware: { summary: "AMD Radeon RX 9070 XT with 16 GB", accelerator: "dedicated-gpu", budgetGb: 16, ramGb: 32, gpus: [] },
+        model: models[2],
+        alternatives: models,
+      };
+    }
+    case "download_model": {
+      const total = 9_300_000_000;
+      for (let i = 0; i <= 10; i++) {
+        await wait(150);
+        args.onProgress?.({ status: i === 10 ? "Done" : "Downloading", completed: (total * i) / 10, total, done: i === 10 });
+      }
+      state.endpoint = args.baseUrl; state.model = args.model;
+      return null;
+    }
     default:
       throw new Error(`mock: unknown command ${cmd}`);
   }
