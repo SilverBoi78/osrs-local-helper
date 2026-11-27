@@ -1,0 +1,60 @@
+# Builds installers for every OS.
+# - Push a tag like v0.1.0 to create a draft release with the installers attached.
+# - Or run it by hand (Actions tab -> Release -> Run workflow) to get test builds
+#   as workflow artifacts, without making a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            os: ubuntu-24.04
+            args: ""
+          - name: Windows x64
+            os: windows-latest
+            args: ""
+          - name: macOS universal
+            os: macos-latest
+            args: --target universal-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: crates/osrs-desktop
+          tauriScript: cargo tauri
+          args: ${{ matrix.args }}
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: OSRS Local Helper ${{ github.ref_name }}
+          releaseBody: |
+            Test builds for Windows, macOS and Linux. This is early software. Please [file a platform report](https://github.com/SilverBoi78/osrs-local-helper/issues/new?template=platform_report.yml) with how it went on your system.
+
+            Builds are not code-signed yet. Windows SmartScreen and macOS Gatekeeper will warn. On macOS, right-click the app and choose Open.
+          releaseDraft: true
+          prerelease: true
+          uploadWorkflowArtifacts: true

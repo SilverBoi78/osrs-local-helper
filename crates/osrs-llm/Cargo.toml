@@ -1,0 +1,22 @@
+[package]
+name = "osrs-llm"
+description = "OpenAI-compatible client and local model server detection (Ollama, LM Studio, llama.cpp)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+futures.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true

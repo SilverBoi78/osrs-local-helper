@@ -1,0 +1,43 @@
+name: Add a money-making method
+description: Suggest a money maker for the engine (no Rust needed)
+title: "[Money] <method name>"
+labels: ["data", "good first issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Money methods will live as hand-checked TOML files in `data/money/`. Fill this in and someone can turn it into a file, or open a pull request yourself.
+  - type: input
+    id: name
+    attributes:
+      label: Method name
+      placeholder: e.g. Tanning green dragonhide
+    validations:
+      required: true
+  - type: input
+    id: wiki
+    attributes:
+      label: Wiki page
+      placeholder: https://oldschool.runescape.wiki/w/Money_making_guide/...
+    validations:
+      required: true
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Requirements
+      description: Skills, quests, diaries, items, members or not.
+    validations:
+      required: true
+  - type: textarea
+    id: io
+    attributes:
+      label: Inputs, outputs and actions per hour
+      placeholder: |
+        Inputs per action: 1 Green dragonhide, 1 Astral rune...
+        Outputs per action: 1 Green dragon leather
+        Actions per hour: ~5,000
+  - type: dropdown
+    id: intensity
+    attributes:
+      label: Intensity
+      options: [AFK, Moderate, High]

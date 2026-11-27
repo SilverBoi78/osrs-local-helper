@@ -1,0 +1,14 @@
+[package]
+name = "osrs-tools"
+description = "Tool definitions (name, JSON schema, handler) that expose the OSRS engine to the CLI, desktop app and chat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

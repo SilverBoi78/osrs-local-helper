@@ -1,0 +1,274 @@
+//! Commands the web UI calls. They only shape data for display; every
+//! calculation lives in the shared crates.
+
+use osrs_data::{Player, hiscores::normalize_name};
+use osrs_engine::{CombatLevel, GeTax, SkillCategory, combat_level, skill_category, xp};
+use osrs_llm::ModelServer;
+use osrs_store::{Fresh, Origin, Refresh};
+use serde::Serialize;
+use tauri::State;
+
+use crate::state::AppState;
+
+type CmdResult<T> = Result<T, String>;
+
+/// Turn an error and its causes into one readable line.
+fn message(err: &dyn std::error::Error) -> String {
+    let mut text = err.to_string();
+    let mut source = err.source();
+    while let Some(cause) = source {
+        let cause_text = cause.to_string();
+        if !text.contains(&cause_text) {
+            text.push_str(": ");
+            text.push_str(&cause_text);
+        }
+        source = cause.source();
+    }
+    text
+}
+
+fn refresh(force: bool) -> Refresh {
+    if force {
+        Refresh::Force
+    } else {
+        Refresh::IfStale
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    version: &'static str,
+    player_name: Option<String>,
+    model_endpoint: Option<String>,
+    model: Option<String>,
+    config_path: String,
+    data_dir: String,
+}
+
+#[tauri::command]
+pub fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
+    let config = state.config();
+    Ok(AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        player_name: config.player.name.clone(),
+        model_endpoint: config.model.endpoint.clone(),
+        model: config.model.model.clone(),
+        config_path: state.config_path.display().to_string(),
+        data_dir: config
+            .data_dir()
+            .map(|d| d.display().to_string())
+            .unwrap_or_default(),
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillView {
+    name: String,
+    level: Option<u32>,
+    xp: Option<u64>,
+    rank: Option<u64>,
+    category: Option<SkillCategory>,
+    /// 0..1 through the current level.
+    progress: Option<f64>,
+    xp_to_next: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityView {
+    name: String,
+    score: u64,
+    rank: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerView {
+    name: String,
+    combat: CombatLevel,
+    total_level: Option<u32>,
+    total_xp: Option<u64>,
+    skills: Vec<SkillView>,
+    activities: Vec<ActivityView>,
+    fetched_at: i64,
+    origin: Origin,
+}
+
+impl From<Fresh<Player>> for PlayerView {
+    fn from(fresh: Fresh<Player>) -> Self {
+        let p = fresh.value;
+        let combat = combat_level(&p);
+        let overall = p.overall().cloned();
+        let skills = p
+            .skills
+            .iter()
+            .filter(|s| s.name != "Overall")
+            .map(|s| {
+                let progress = s.xp.map(xp::progress);
+                SkillView {
+                    name: s.name.clone(),
+                    level: s.level,
+                    xp: s.xp,
+                    rank: s.rank,
+                    category: skill_category(&s.name),
+                    progress: progress.map(|p| p.fraction),
+                    xp_to_next: progress.and_then(|p| p.xp_remaining),
+                }
+            })
+            .collect();
+        let activities = p
+            .ranked_activities()
+            .filter_map(|a| {
+                Some(ActivityView {
+                    name: a.name.clone(),
+                    score: a.score?,
+                    rank: a.rank,
+                })
+            })
+            .collect();
+        PlayerView {
+            name: p.name,
+            combat,
+            total_level: overall.as_ref().and_then(|o| o.level),
+            total_xp: overall.and_then(|o| o.xp),
+            skills,
+            activities,
+            fetched_at: fresh.fetched_at,
+            origin: fresh.origin,
+        }
+    }
+}
+
+/// Look the player up first, so a typo is caught before it is saved.
+#[tauri::command]
+pub async fn set_player(state: State<'_, AppState>, name: String) -> CmdResult<PlayerView> {
+    let name = normalize_name(&name).map_err(|e| message(&e))?;
+    let fresh = state
+        .hub
+        .player(&name, Refresh::IfStale)
+        .await
+        .map_err(|e| message(&e))?;
+    let display = fresh.value.name.clone();
+    state.update_config(|c| c.player.name = Some(display))?;
+    Ok(fresh.into())
+}
+
+#[tauri::command]
+pub async fn get_player(state: State<'_, AppState>, force: bool) -> CmdResult<Option<PlayerView>> {
+    let Some(name) = state.config().player.name.clone() else {
+        return Ok(None);
+    };
+    let fresh = state
+        .hub
+        .player(&name, refresh(force))
+        .await
+        .map_err(|e| message(&e))?;
+    Ok(Some(fresh.into()))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemHit {
+    id: u32,
+    name: String,
+    members: bool,
+}
+
+#[tauri::command]
+pub async fn search_items(state: State<'_, AppState>, query: String) -> CmdResult<Vec<ItemHit>> {
+    let hits = state
+        .hub
+        .search_items(&query, 8)
+        .await
+        .map_err(|e| message(&e))?;
+    Ok(hits
+        .into_iter()
+        .map(|i| ItemHit {
+            id: i.id,
+            name: i.name,
+            members: i.members,
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PriceDetails {
+    id: u32,
+    name: String,
+    examine: Option<String>,
+    members: bool,
+    wiki_url: String,
+    buy: Option<u64>,
+    buy_time: Option<i64>,
+    sell: Option<u64>,
+    sell_time: Option<i64>,
+    /// Instant buy minus instant sell minus GE tax.
+    margin: Option<i64>,
+    tax: Option<u64>,
+    hour_volume: Option<u64>,
+    buy_limit: Option<u32>,
+    high_alch: Option<u64>,
+    fetched_at: i64,
+    origin: Origin,
+}
+
+#[tauri::command]
+pub async fn item_price(
+    state: State<'_, AppState>,
+    id: u32,
+    force: bool,
+) -> CmdResult<PriceDetails> {
+    let view = state
+        .hub
+        .price(id, refresh(force))
+        .await
+        .map_err(|e| message(&e))?;
+    let latest = view.latest;
+    let (buy, sell) = (latest.and_then(|l| l.high), latest.and_then(|l| l.low));
+    let tax = GeTax::default();
+    Ok(PriceDetails {
+        id: view.item.id,
+        wiki_url: view.item.wiki_url(),
+        name: view.item.name,
+        examine: view.item.examine,
+        members: view.item.members,
+        buy,
+        buy_time: latest.and_then(|l| l.high_time),
+        sell,
+        sell_time: latest.and_then(|l| l.low_time),
+        margin: buy.zip(sell).map(|(b, s)| tax.margin(s, b)),
+        tax: buy.map(|b| tax.tax_on(b)),
+        hour_volume: view.hour.map(|h| h.total_volume()),
+        buy_limit: view.item.limit,
+        high_alch: view.item.highalch,
+        fetched_at: view.latest_fetched_at,
+        origin: view.latest_origin,
+    })
+}
+
+#[tauri::command]
+pub async fn detect_models(state: State<'_, AppState>) -> CmdResult<Vec<ModelServer>> {
+    let extra: Vec<String> = state.config().model.endpoint.clone().into_iter().collect();
+    Ok(osrs_llm::detect(&state.http, &extra).await)
+}
+
+#[tauri::command]
+pub fn set_model(
+    state: State<'_, AppState>,
+    endpoint: Option<String>,
+    model: Option<String>,
+) -> CmdResult<()> {
+    let clean = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    state.update_config(|c| {
+        c.model.endpoint = clean(endpoint).map(|e| e.trim_end_matches('/').to_string());
+        c.model.model = clean(model);
+    })
+}
+
+#[tauri::command]
+pub fn clear_cache(state: State<'_, AppState>) -> CmdResult<()> {
+    state.hub.clear_cache().map_err(|e| message(&e))
+}

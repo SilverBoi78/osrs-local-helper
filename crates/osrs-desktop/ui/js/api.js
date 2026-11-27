@@ -1,0 +1,22 @@
+// Thin wrapper over the Rust commands in src/commands.rs.
+// Opened in a plain browser (no Tauri), it falls back to sample data so the
+// UI can be worked on without building the app.
+
+import { mock } from "./mock.js";
+
+const tauri = window.__TAURI__;
+const invoke = tauri ? (cmd, args) => tauri.core.invoke(cmd, args) : mock;
+
+export const api = {
+  appInfo: () => invoke("app_info"),
+  setPlayer: (name) => invoke("set_player", { name }),
+  getPlayer: (force = false) => invoke("get_player", { force }),
+  searchItems: (query) => invoke("search_items", { query }),
+  itemPrice: (id, force = false) => invoke("item_price", { id, force }),
+  detectModels: () => invoke("detect_models"),
+  setModel: (endpoint, model) => invoke("set_model", { endpoint, model }),
+  clearCache: () => invoke("clear_cache"),
+  openUrl: (url) => (tauri ? tauri.opener.openUrl(url) : window.open(url, "_blank")),
+};
+
+export const isPreview = !tauri;

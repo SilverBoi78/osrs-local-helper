@@ -1,0 +1,89 @@
+// Sample data for working on the UI in a plain browser. Never used in the app.
+
+const now = () => Math.floor(Date.now() / 1000);
+const skillNames = [
+  ["Attack", "combat", 78], ["Hitpoints", "combat", 80], ["Mining", "gathering", 72],
+  ["Strength", "combat", 82], ["Agility", "support", 64], ["Smithing", "artisan", 70],
+  ["Defence", "combat", 75], ["Herblore", "artisan", 61], ["Fishing", "gathering", 76],
+  ["Ranged", "combat", 85], ["Thieving", "support", 68], ["Cooking", "artisan", 80],
+  ["Prayer", "combat", 70], ["Crafting", "artisan", 73], ["Firemaking", "artisan", 75],
+  ["Magic", "combat", 87], ["Fletching", "artisan", 80], ["Woodcutting", "gathering", 77],
+  ["Runecraft", "artisan", 55], ["Slayer", "support", 79], ["Farming", "gathering", 74],
+  ["Construction", "artisan", 66], ["Hunter", "gathering", 63], ["Sailing", "support", null],
+];
+let state = { player: null, endpoint: null, model: null };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const items = [
+  { id: 4151, name: "Abyssal whip", members: true },
+  { id: 561, name: "Nature rune", members: false },
+  { id: 11832, name: "Bandos chestplate", members: true },
+  { id: 2, name: "Steel cannonball", members: true },
+  { id: 314, name: "Feather", members: false },
+];
+
+function player(name) {
+  return {
+    name,
+    combat: { value: 104, exact: true },
+    totalLevel: 1735,
+    totalXp: 38_420_115,
+    skills: skillNames.map(([n, category, level]) => ({
+      name: n,
+      category,
+      level,
+      xp: level ? Math.round(13_034_431 / 2 ** ((99 - level) / 7)) : null,
+      rank: level ? 400_000 - level * 2_000 : null,
+      progress: level ? ((level * 37) % 100) / 100 : null,
+      xpToNext: level ? 12_000 + level * 300 : null,
+    })),
+    activities: [
+      { name: "Clue Scrolls (all)", score: 142, rank: 210_331 },
+      { name: "Clue Scrolls (hard)", score: 61, rank: 150_220 },
+      { name: "Barrows Chests", score: 312, rank: 98_120 },
+      { name: "Vorkath", score: 88, rank: 120_004 },
+      { name: "Zulrah", score: 254, rank: 64_008 },
+      { name: "TzTok-Jad", score: 2, rank: 220_500 },
+    ],
+    fetchedAt: now() - 120,
+    origin: "cache",
+  };
+}
+
+export async function mock(cmd, args = {}) {
+  await wait(250);
+  switch (cmd) {
+    case "app_info":
+      return {
+        version: "0.1.0", playerName: state.player, modelEndpoint: state.endpoint, model: state.model,
+        configPath: "~/.config/osrs-local-helper/config.toml", dataDir: "~/.local/share/osrs-local-helper",
+      };
+    case "set_player":
+      state.player = args.name.trim();
+      return player(state.player);
+    case "get_player":
+      return state.player ? player(state.player) : null;
+    case "search_items": {
+      const q = args.query.toLowerCase();
+      return items.filter((i) => i.name.toLowerCase().includes(q));
+    }
+    case "item_price": {
+      const item = items.find((i) => i.id === args.id);
+      return {
+        ...item, examine: "A weapon from the Abyss.", wikiUrl: "https://oldschool.runescape.wiki/",
+        buy: 1_402_311, buyTime: now() - 60, sell: 1_381_000, sellTime: now() - 140,
+        margin: -6_735, tax: 28_046, hourVolume: 1_288, buyLimit: 70, highAlch: 72_000,
+        fetchedAt: now() - 30, origin: "network",
+      };
+    }
+    case "detect_models":
+      await wait(500);
+      return [{ kind: "ollama", label: "Ollama", baseUrl: "http://localhost:11434/v1", models: ["qwen3:8b", "llama3.1:8b"] }];
+    case "set_model":
+      state.endpoint = args.endpoint; state.model = args.model;
+      return null;
+    case "clear_cache":
+      return null;
+    default:
+      throw new Error(`mock: unknown command ${cmd}`);
+  }
+}

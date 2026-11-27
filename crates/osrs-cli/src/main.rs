@@ -1,0 +1,352 @@
+//! `osrs`: the command-line front end. It is the first UI and stays around as
+//! a power-user tool; everything it shows comes from the shared crates.
+
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+use comfy_table::{Cell, CellAlignment, Table, presets::UTF8_BORDERS_ONLY};
+use osrs_engine::{GeTax, combat_level};
+use osrs_store::{Config, Fresh, Hub, Origin, Refresh, describe_age, now, paths};
+
+#[derive(Parser)]
+#[command(
+    name = "osrs",
+    version,
+    about = "A local, open-source helper for Old School RuneScape"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Show a player's stats from the hiscores.
+    Player {
+        /// RuneScape name. Defaults to the one in your config.
+        name: Option<String>,
+        /// Ignore the cache and fetch fresh data.
+        #[arg(long)]
+        refresh: bool,
+        /// Also list boss kills, clues and minigames.
+        #[arg(long, short)]
+        activities: bool,
+    },
+    /// Look up an item's Grand Exchange price.
+    Price {
+        /// Item name, or part of it.
+        #[arg(required = true, num_args = 1..)]
+        query: Vec<String>,
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Find local model servers (Ollama, LM Studio, llama.cpp).
+    Models {
+        /// Also probe this OpenAI-compatible base URL.
+        #[arg(long)]
+        endpoint: Option<String>,
+    },
+    /// View or change settings.
+    Config {
+        #[command(subcommand)]
+        action: ConfigAction,
+    },
+    /// Manage the local cache.
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ConfigAction {
+    /// Print the current settings.
+    Show,
+    /// Print where the config file and data live.
+    Path,
+    /// Set your RuneScape name.
+    Player { name: String },
+    /// Set the model server and, optionally, the model.
+    Model {
+        /// OpenAI-compatible base URL, e.g. http://localhost:11434/v1
+        endpoint: String,
+        model: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum CacheAction {
+    /// Delete cached API responses (stat history is kept).
+    Clear,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()),
+        )
+        .with_writer(std::io::stderr)
+        .init();
+
+    let cli = Cli::parse();
+    let config_path = paths::config_file()?;
+    let mut config = Config::load(&config_path)?;
+
+    match cli.command {
+        Command::Player {
+            name,
+            refresh,
+            activities,
+        } => {
+            let name = name
+                .or_else(|| config.player.name.clone())
+                .context("no player name given; pass one or run `osrs config player <name>`")?;
+            player(&hub(&config)?, &name, refresh, activities).await
+        }
+        Command::Price { query, refresh } => price(&hub(&config)?, &query.join(" "), refresh).await,
+        Command::Models { endpoint } => models(&config, endpoint).await,
+        Command::Config { action } => match action {
+            ConfigAction::Show => {
+                print!("{}", toml::to_string_pretty(&config)?);
+                Ok(())
+            }
+            ConfigAction::Path => {
+                println!("config  {}", config_path.display());
+                println!("data    {}", config.data_dir()?.display());
+                Ok(())
+            }
+            ConfigAction::Player { name } => {
+                let name = osrs_data::hiscores::normalize_name(&name)?;
+                println!("Player set to {name}");
+                config.player.name = Some(name);
+                save(&config, &config_path)
+            }
+            ConfigAction::Model { endpoint, model } => {
+                config.model.endpoint = Some(endpoint.trim_end_matches('/').to_string());
+                config.model.model = model;
+                println!("Model server saved");
+                save(&config, &config_path)
+            }
+        },
+        Command::Cache {
+            action: CacheAction::Clear,
+        } => {
+            hub(&config)?.clear_cache()?;
+            println!("Cache cleared");
+            Ok(())
+        }
+    }
+}
+
+fn save(config: &Config, path: &Path) -> Result<()> {
+    config
+        .save(path)
+        .with_context(|| format!("saving {}", path.display()))
+}
+
+fn hub(config: &Config) -> Result<Hub> {
+    Ok(Hub::from_config(config, osrs_data::client()?)?)
+}
+
+fn refresh_mode(force: bool) -> Refresh {
+    if force {
+        Refresh::Force
+    } else {
+        Refresh::IfStale
+    }
+}
+
+fn freshness<T>(f: &Fresh<T>) -> String {
+    let age = describe_age(f.fetched_at, now());
+    match f.origin {
+        Origin::Stale => format!("offline, showing data from {age}"),
+        _ => format!("updated {age}"),
+    }
+}
+
+fn table(header: &[&str]) -> Table {
+    let mut t = Table::new();
+    t.load_style(UTF8_BORDERS_ONLY).set_header(header.to_vec());
+    t
+}
+
+fn right(text: impl ToString) -> Cell {
+    Cell::new(text.to_string()).set_alignment(CellAlignment::Right)
+}
+
+/// 1234567 -> "1,234,567"
+fn thousands(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn opt(n: Option<u64>) -> String {
+    n.map(thousands).unwrap_or_else(|| "–".into())
+}
+
+async fn player(hub: &Hub, name: &str, refresh: bool, activities: bool) -> Result<()> {
+    let fresh = hub.player(name, refresh_mode(refresh)).await?;
+    let p = &fresh.value;
+    let combat = combat_level(p);
+    let total = p.overall().and_then(|o| o.level).map(u64::from);
+
+    println!(
+        "\n{}  ·  Combat {}{}  ·  Total {}  ·  {}\n",
+        p.name,
+        if combat.exact { "" } else { "≥" },
+        combat.value,
+        opt(total),
+        freshness(&fresh)
+    );
+
+    let mut t = table(&["Skill", "Level", "XP", "Rank"]);
+    for s in p.skills.iter().filter(|s| s.name != "Overall") {
+        t.add_row(vec![
+            Cell::new(&s.name),
+            right(s.level.map(|l| l.to_string()).unwrap_or_else(|| "–".into())),
+            right(opt(s.xp)),
+            right(opt(s.rank)),
+        ]);
+    }
+    println!("{t}");
+    if p.skills.iter().any(|s| s.level.is_none()) {
+        println!("– = not ranked on the hiscores, so the real level is unknown");
+    }
+
+    let ranked: Vec<_> = p.ranked_activities().collect();
+    if activities && !ranked.is_empty() {
+        let mut t = table(&["Activity", "Score", "Rank"]);
+        for a in ranked {
+            t.add_row(vec![
+                Cell::new(&a.name),
+                right(opt(a.score)),
+                right(opt(a.rank)),
+            ]);
+        }
+        println!("\n{t}");
+    } else if !ranked.is_empty() {
+        println!(
+            "{} ranked activities (show them with --activities)",
+            ranked.len()
+        );
+    }
+    Ok(())
+}
+
+async fn price(hub: &Hub, query: &str, refresh: bool) -> Result<()> {
+    let hits = hub.search_items(query, 6).await?;
+    let Some(best) = hits.first() else {
+        bail!("no tradeable item matches \"{query}\"");
+    };
+    let view = hub.price(best.id, refresh_mode(refresh)).await?;
+    let item = &view.item;
+    let latest = view.latest.unwrap_or(osrs_data::LatestPrice {
+        high: None,
+        high_time: None,
+        low: None,
+        low_time: None,
+    });
+    let t = now();
+
+    println!(
+        "\n{}{}\n{}\n",
+        item.name,
+        if item.members { "  (members)" } else { "" },
+        item.wiki_url()
+    );
+    let mut table = table(&["", "Price", "Last trade"]);
+    let age = |time: Option<i64>| time.map(|x| describe_age(x, t)).unwrap_or_default();
+    table.add_row(vec![
+        Cell::new("Instant buy"),
+        right(opt(latest.high)),
+        Cell::new(age(latest.high_time)),
+    ]);
+    table.add_row(vec![
+        Cell::new("Instant sell"),
+        right(opt(latest.low)),
+        Cell::new(age(latest.low_time)),
+    ]);
+    println!("{table}");
+
+    if let (Some(high), Some(low)) = (latest.high, latest.low) {
+        let margin = GeTax::default().margin(low, high);
+        println!("Margin after 2% GE tax: {margin} gp each");
+    }
+    if let Some(hour) = view.hour {
+        println!(
+            "Traded in the last hour: {}",
+            thousands(hour.total_volume())
+        );
+    }
+    println!(
+        "Buy limit: {}   High alch: {}",
+        item.limit
+            .map(|l| thousands(l.into()))
+            .unwrap_or_else(|| "unknown".into()),
+        opt(item.highalch)
+    );
+    if view.latest_origin == Origin::Stale {
+        println!(
+            "Offline: prices are from {}",
+            describe_age(view.latest_fetched_at, t)
+        );
+    }
+    if hits.len() > 1 {
+        let others: Vec<_> = hits[1..].iter().map(|i| i.name.as_str()).collect();
+        println!("\nAlso matched: {}", others.join(", "));
+    }
+    Ok(())
+}
+
+async fn models(config: &Config, endpoint: Option<String>) -> Result<()> {
+    let http = osrs_data::client()?;
+    let extra: Vec<String> = endpoint
+        .into_iter()
+        .chain(config.model.endpoint.clone())
+        .collect();
+    let found = osrs_llm::detect(&http, &extra).await;
+    if found.is_empty() {
+        println!("No local model server found.");
+        println!("Start Ollama, LM Studio or llama.cpp's server, or pass --endpoint <url>.");
+        return Ok(());
+    }
+    for server in found {
+        println!("{}  {}", server.label, server.base_url);
+        if server.models.is_empty() {
+            println!("    (no models installed)");
+        }
+        for m in server.models {
+            let current = config.model.model.as_deref() == Some(m.as_str());
+            println!("    {}{m}", if current { "* " } else { "  " });
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_thousands() {
+        assert_eq!(thousands(0), "0");
+        assert_eq!(thousands(999), "999");
+        assert_eq!(thousands(1000), "1,000");
+        assert_eq!(thousands(4_600_000_000), "4,600,000,000");
+    }
+
+    #[test]
+    fn cli_parses() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+    }
+}

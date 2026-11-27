@@ -1,0 +1,57 @@
+[
+ {
+  "examine": "A weapon from the Abyss.",
+  "id": 4151,
+  "members": true,
+  "lowalch": 48000,
+  "limit": 70,
+  "value": 120001,
+  "highalch": 72000,
+  "icon": "Abyssal whip.png",
+  "name": "Abyssal whip"
+ },
+ {
+  "examine": "A sturdy chestplate.",
+  "id": 11832,
+  "members": true,
+  "lowalch": 116004,
+  "limit": 8,
+  "value": 290010,
+  "highalch": 174006,
+  "icon": "Bandos chestplate.png",
+  "name": "Bandos chestplate"
+ },
+ {
+  "examine": "Used for fly fishing.",
+  "id": 314,
+  "members": false,
+  "lowalch": 1,
+  "limit": 30000,
+  "value": 2,
+  "highalch": 1,
+  "icon": "Feather.png",
+  "name": "Feather"
+ },
+ {
+  "examine": "Used for alchemy spells.",
+  "id": 561,
+  "members": false,
+  "lowalch": 72,
+  "limit": 18000,
+  "value": 180,
+  "highalch": 108,
+  "icon": "Nature rune.png",
+  "name": "Nature rune"
+ },
+ {
+  "examine": "Ammo suited for a boat's cannon or for a dwarf multicannon.",
+  "id": 2,
+  "members": true,
+  "lowalch": 2,
+  "limit": 11000,
+  "value": 5,
+  "highalch": 3,
+  "icon": "Steel cannonball.png",
+  "name": "Steel cannonball"
+ }
+]

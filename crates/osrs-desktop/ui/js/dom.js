@@ -1,0 +1,70 @@
+// Tiny DOM helpers: h() builds elements, format helpers keep numbers tidy.
+
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props ?? {})) {
+    if (value == null || value === false) continue;
+    if (key === "class") el.className = value;
+    else if (key === "html") el.innerHTML = value;
+    else if (key.startsWith("on")) el.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key === "style" && typeof value === "object") Object.assign(el.style, value);
+    else if (key in el && typeof value !== "string") el[key] = value;
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+}
+
+export function icon(svg, cls = "") {
+  const span = h("span", { class: `icon ${cls}`, html: svg, "aria-hidden": "true" });
+  return span.firstElementChild ?? span;
+}
+
+const whole = new Intl.NumberFormat();
+const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+
+export const fmt = {
+  n: (v) => (v == null ? "–" : whole.format(v)),
+  compact: (v) => (v == null ? "–" : compact.format(v)),
+  gp: (v) => (v == null ? "–" : `${whole.format(v)} gp`),
+  signedGp: (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${whole.format(v)} gp`),
+};
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago" from unix seconds. */
+export function ago(unix) {
+  if (!unix) return "";
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - unix));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "1 day ago" : `${d} days ago`;
+}
+
+let toastTimer;
+export function toast(text) {
+  document.querySelector(".toast")?.remove();
+  const el = h("div", { class: "toast", role: "status" }, text);
+  document.body.append(el);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.remove(), 2400);
+}
+
+/** Put a button into a loading state while `work` runs. */
+export async function busy(button, work) {
+  button.disabled = true;
+  button.classList.add("spin");
+  try {
+    return await work();
+  } finally {
+    button.disabled = false;
+    button.classList.remove("spin");
+  }
+}

@@ -1,0 +1,20 @@
+name: Feature idea
+description: Suggest something the helper should do
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to be able to do?
+      description: Describe it from a player's point of view, e.g. "I want to know which bosses I'm ready for."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Any idea how it could work?
+  - type: textarea
+    id: sources
+    attributes:
+      label: Data sources
+      description: Wiki pages or public APIs it would need, if you know them.

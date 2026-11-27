@@ -1,0 +1,69 @@
+name: Platform report
+description: Tell us how the app ran on your OS and hardware (successes welcome too!)
+title: "[Platform] <OS> + <GPU>"
+labels: ["platform-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Reports that say "everything worked" are just as useful as bug reports. They tell us which systems are safe to recommend.
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall result
+      options:
+        - Everything worked
+        - Worked with small issues
+        - Something important didn't work
+        - Didn't start at all
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: e.g. Windows 11 24H2, macOS 15.3, Ubuntu 24.04, CachyOS
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop / display server (Linux only)
+      placeholder: e.g. KDE Plasma 6 on Wayland, GNOME on X11
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver
+      placeholder: e.g. NVIDIA RTX 4070 (driver 570), AMD RX 7800 XT (Mesa 25), Apple M3, none
+    validations:
+      required: true
+  - type: input
+    id: runner
+    attributes:
+      label: Model runner and model (if you tried one)
+      placeholder: e.g. Ollama 0.12 with qwen3:8b, LM Studio 0.3 with Vulkan, none
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Release download
+        - Built from source
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked?
+      options:
+        - label: The app window opened and looked right
+        - label: Finding my account during setup
+        - label: Overview (skills and activities)
+        - label: Prices search
+        - label: Local model detected in Settings
+        - label: The `osrs` command line tool
+  - type: textarea
+    id: details
+    attributes:
+      label: What went wrong, or anything else to share
+      description: Error messages, screenshots and terminal output all help. Run from a terminal with `RUST_LOG=debug` for more detail.

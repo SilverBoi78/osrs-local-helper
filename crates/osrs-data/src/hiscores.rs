@@ -1,0 +1,176 @@
+//! Official Old School hiscores (`index_lite.json`).
+//!
+//! Only the normal (main account) board is supported for now.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{DataError, Result, http::get_json};
+
+pub const DEFAULT_BASE: &str = "https://secure.runescape.com/m=hiscore_oldschool";
+
+/// One skill row. `None` means the hiscores don't rank this skill for the
+/// player, so the real value is unknown (it is *not* level 1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillEntry {
+    pub name: String,
+    pub rank: Option<u64>,
+    pub level: Option<u32>,
+    pub xp: Option<u64>,
+}
+
+/// One activity row: boss kill count, clue scrolls, minigame score.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityEntry {
+    pub name: String,
+    pub rank: Option<u64>,
+    pub score: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Player {
+    /// Display name as the hiscores spell it.
+    pub name: String,
+    /// Skills in hiscores order, starting with "Overall".
+    pub skills: Vec<SkillEntry>,
+    pub activities: Vec<ActivityEntry>,
+}
+
+impl Player {
+    /// Look up a skill by name, ignoring case.
+    pub fn skill(&self, name: &str) -> Option<&SkillEntry> {
+        self.skills
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(name))
+    }
+
+    pub fn overall(&self) -> Option<&SkillEntry> {
+        self.skill("Overall")
+    }
+
+    /// Activities the player is ranked in.
+    pub fn ranked_activities(&self) -> impl Iterator<Item = &ActivityEntry> {
+        self.activities.iter().filter(|a| a.score.is_some())
+    }
+}
+
+#[derive(Deserialize)]
+struct RawResponse {
+    name: Option<String>,
+    skills: Vec<RawSkill>,
+    #[serde(default)]
+    activities: Vec<RawActivity>,
+}
+
+#[derive(Deserialize)]
+struct RawSkill {
+    name: String,
+    rank: i64,
+    level: i64,
+    xp: i64,
+}
+
+#[derive(Deserialize)]
+struct RawActivity {
+    name: String,
+    rank: i64,
+    score: i64,
+}
+
+fn known(v: i64) -> Option<u64> {
+    u64::try_from(v).ok()
+}
+
+impl RawResponse {
+    fn into_player(self, fallback_name: &str) -> Player {
+        let skills = self
+            .skills
+            .into_iter()
+            .map(|s| {
+                // An unranked skill comes back as rank -1 with a placeholder
+                // level, so treat the whole row as unknown.
+                let ranked = s.rank >= 0 && s.xp >= 0;
+                SkillEntry {
+                    name: s.name,
+                    rank: known(s.rank).filter(|_| ranked),
+                    level: u32::try_from(s.level).ok().filter(|_| ranked),
+                    xp: known(s.xp).filter(|_| ranked),
+                }
+            })
+            .collect();
+        let activities = self
+            .activities
+            .into_iter()
+            .map(|a| ActivityEntry {
+                name: a.name,
+                rank: known(a.rank),
+                score: known(a.score).filter(|_| a.rank >= 0),
+            })
+            .collect();
+        Player {
+            name: self.name.unwrap_or_else(|| fallback_name.to_string()),
+            skills,
+            activities,
+        }
+    }
+}
+
+/// Trim a name and check it follows RuneScape naming rules.
+pub fn normalize_name(name: &str) -> Result<String> {
+    let trimmed = name.trim();
+    let valid_len = (1..=12).contains(&trimmed.chars().count());
+    let valid_chars = trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '\u{a0}'));
+    if valid_len && valid_chars {
+        Ok(trimmed.replace('\u{a0}', " "))
+    } else {
+        Err(DataError::InvalidName(name.to_string()))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct HiscoresClient {
+    http: reqwest::Client,
+    base: String,
+}
+
+impl HiscoresClient {
+    pub fn new(http: reqwest::Client) -> Self {
+        Self::with_base(http, DEFAULT_BASE)
+    }
+
+    pub fn with_base(http: reqwest::Client, base: impl Into<String>) -> Self {
+        Self {
+            http,
+            base: base.into().trim_end_matches('/').to_string(),
+        }
+    }
+
+    /// Fetch a player from the normal hiscores.
+    pub async fn lookup(&self, name: &str) -> Result<Player> {
+        let name = normalize_name(name)?;
+        let req = self
+            .http
+            .get(format!("{}/index_lite.json", self.base))
+            .query(&[("player", name.as_str())]);
+        match get_json::<RawResponse>(req).await {
+            Ok(raw) => Ok(raw.into_player(&name)),
+            Err(DataError::Status { status: 404, .. }) => Err(DataError::PlayerNotFound(name)),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_validated() {
+        assert_eq!(normalize_name("  Lynx Titan ").unwrap(), "Lynx Titan");
+        assert_eq!(normalize_name("a_b-c 12").unwrap(), "a_b-c 12");
+        assert!(normalize_name("").is_err());
+        assert!(normalize_name("thirteen_char").is_err());
+        assert!(normalize_name("bad!name").is_err());
+    }
+}
