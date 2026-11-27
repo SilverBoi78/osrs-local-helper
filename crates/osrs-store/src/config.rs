@@ -20,6 +20,15 @@ pub struct Config {
 pub struct PlayerConfig {
     /// The RuneScape name the app is set up for.
     pub name: Option<String>,
+    /// Whether the account has membership. Unset means yes; the hiscores
+    /// can't tell us.
+    pub members: Option<bool>,
+}
+
+impl PlayerConfig {
+    pub fn is_member(&self) -> bool {
+        self.members.unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

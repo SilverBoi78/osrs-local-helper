@@ -26,6 +26,7 @@ osrs-data.workspace = true
 osrs-engine.workspace = true
 osrs-llm.workspace = true
 osrs-store.workspace = true
+osrs-tools.workspace = true
 serde.workspace = true
 tauri.workspace = true
 tauri-plugin-opener.workspace = true

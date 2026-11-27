@@ -49,12 +49,33 @@ function player(name) {
   };
 }
 
+function sampleMoney() {
+  const method = (id, name, gp, intensity, why) => ({
+    method: { id, name, wiki: "https://oldschool.runescape.wiki/", category: "Skilling", members: true, intensity,
+      actionsPerHour: 3500, action: "hides", requires: [], recommended: [], input: [], output: [], source: "curated" },
+    status: "available", requirements: [], recommended: [], missingPrices: [], warnings: [], nearly: null, why,
+    profit: { gpPerHour: gp, revenuePerHour: gp * 1.4, taxPerHour: gp * 0.02, costPerHour: gp * 0.38 },
+  });
+  return {
+    player: state.player, members: true, wikisyncSyncedAt: null, pricesFetchedAt: now() - 60, pricesOrigin: "cache",
+    curatedMethods: 38, wikiMethods: 0, wikiFetchedAt: null,
+    report: {
+      available: [
+        method("blood", "Crafting blood runes", 3076232, "high", "you have 77 Runecraft"),
+        method("tan-red", "Tanning red dragonhide", 1039201, "low", "no requirements"),
+        method("yew", "Stringing yew longbows", 554184, "moderate", "you have 70 Fletching"),
+      ],
+      unconfirmed: [], nearly: [], considered: 38, unprofitable: 1, noPrice: 0,
+    },
+  };
+}
+
 export async function mock(cmd, args = {}) {
   await wait(250);
   switch (cmd) {
     case "app_info":
       return {
-        version: "0.1.0", playerName: state.player, modelEndpoint: state.endpoint, model: state.model,
+        version: "0.1.0", playerName: state.player, members: true, modelEndpoint: state.endpoint, model: state.model,
         configPath: "~/.config/osrs-local-helper/config.toml", dataDir: "~/.local/share/osrs-local-helper",
       };
     case "set_player":
@@ -95,6 +116,14 @@ export async function mock(cmd, args = {}) {
         alternatives: models,
       };
     }
+    case "money_report":
+      return window.__MOCK_MONEY__ ?? sampleMoney();
+    case "wiki_guides_info":
+      return { count: 653, fetchedAt: now() - 3600 };
+    case "update_wiki_guides":
+      return { count: 653, fetchedAt: now() };
+    case "set_members":
+      return null;
     case "download_model": {
       const total = 9_300_000_000;
       for (let i = 0; i <= 10; i++) {

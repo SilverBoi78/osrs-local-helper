@@ -11,7 +11,10 @@ use std::sync::{Arc, Mutex};
 
 use osrs_data::hiscores::normalize_name;
 use osrs_data::prices::{AverageSnapshot, search_items};
-use osrs_data::{HiscoresClient, ItemMapping, LatestPrice, Player, PricesClient};
+use osrs_data::{
+    HiscoresClient, ItemMapping, LatestPrice, Player, PricesClient, SyncData, WikiClient,
+    WikiGuide, WikiSyncClient,
+};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{Config, Result, Store, StoreError, now};
@@ -22,7 +25,12 @@ pub mod ttl {
     pub const MAPPING: i64 = 24 * 60 * 60;
     pub const LATEST: i64 = 5 * 60;
     pub const ONE_HOUR: i64 = 60 * 60;
+    pub const WIKISYNC: i64 = 60 * 60;
+    /// The wiki guide snapshot is rebuilt weekly (or on `osrs data update`).
+    pub const GUIDES: i64 = 7 * 24 * 60 * 60;
 }
+
+const GUIDES_KEY: &str = "wiki:money_guides";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Refresh {
@@ -79,11 +87,14 @@ pub struct Hub {
     store: Arc<Store>,
     hiscores: HiscoresClient,
     prices: PricesClient,
+    wikisync: Option<WikiSyncClient>,
+    wiki: Option<WikiClient>,
     // Parsed copies of the big bulk datasets, so repeated lookups don't
     // re-read and re-parse them from SQLite.
     mapping: Memo<Vec<ItemMapping>>,
     latest: Memo<HashMap<u32, LatestPrice>>,
     one_hour: Memo<AverageSnapshot>,
+    guides: Memo<Vec<WikiGuide>>,
 }
 
 impl Hub {
@@ -92,10 +103,23 @@ impl Hub {
             store,
             hiscores,
             prices,
+            wikisync: None,
+            wiki: None,
             mapping: Mutex::default(),
             latest: Mutex::default(),
             one_hour: Mutex::default(),
+            guides: Mutex::default(),
         }
+    }
+
+    pub fn with_wikisync(mut self, client: WikiSyncClient) -> Self {
+        self.wikisync = Some(client);
+        self
+    }
+
+    pub fn with_wiki(mut self, client: WikiClient) -> Self {
+        self.wiki = Some(client);
+        self
     }
 
     /// Build a hub from the config: open the database and create the clients.
@@ -106,10 +130,12 @@ impl Hub {
             None => HiscoresClient::new(http.clone()),
         };
         let prices = match &config.sources.prices {
-            Some(base) => PricesClient::with_base(http, base),
-            None => PricesClient::new(http),
+            Some(base) => PricesClient::with_base(http.clone(), base),
+            None => PricesClient::new(http.clone()),
         };
-        Ok(Self::new(store, hiscores, prices))
+        Ok(Self::new(store, hiscores, prices)
+            .with_wikisync(WikiSyncClient::new(http.clone()))
+            .with_wiki(WikiClient::new(http)))
     }
 
     pub fn store(&self) -> &Store {
@@ -122,6 +148,7 @@ impl Hub {
         *lock(&self.mapping) = None;
         *lock(&self.latest) = None;
         *lock(&self.one_hour) = None;
+        *lock(&self.guides) = None;
         Ok(())
     }
 
@@ -215,6 +242,63 @@ impl Hub {
                 .record_snapshot(&fresh.value.name, fresh.fetched_at, &data)?;
         }
         Ok(fresh)
+    }
+
+    /// Quests, diaries and levels the player shares through WikiSync, or
+    /// `None` if they don't use it.
+    pub async fn wikisync(&self, name: &str, refresh: Refresh) -> Result<Fresh<Option<SyncData>>> {
+        let name = normalize_name(name)?;
+        let Some(client) = &self.wikisync else {
+            return Ok(Fresh {
+                value: None,
+                fetched_at: now(),
+                origin: Origin::Cache,
+            });
+        };
+        let key = format!("wikisync:{}", name.to_lowercase());
+        self.cached(&key, ttl::WIKISYNC, refresh, || client.lookup(&name))
+            .await
+    }
+
+    /// The wiki's money-making guides as last downloaded, without touching
+    /// the network. `None` until [`Hub::update_money_guides`] has run once.
+    pub fn money_guides_local(&self) -> Result<Option<Fresh<Arc<Vec<WikiGuide>>>>> {
+        if let Some(hit) = lock(&self.guides).as_ref() {
+            return Ok(Some(hit.clone()));
+        }
+        let Some(row) = self.store.cache_get(GUIDES_KEY)? else {
+            return Ok(None);
+        };
+        let fresh = Fresh {
+            value: Arc::new(serde_json::from_str(&row.value)?),
+            fetched_at: row.fetched_at,
+            origin: if now() - row.fetched_at < ttl::GUIDES {
+                Origin::Cache
+            } else {
+                Origin::Stale
+            },
+        };
+        *lock(&self.guides) = Some(fresh.clone());
+        Ok(Some(fresh))
+    }
+
+    /// Download every money-making guide from the wiki (a few requests).
+    pub async fn update_money_guides(&self) -> Result<Fresh<Arc<Vec<WikiGuide>>>> {
+        let Some(client) = &self.wiki else {
+            return Ok(Fresh {
+                value: Arc::new(Vec::new()),
+                fetched_at: now(),
+                origin: Origin::Cache,
+            });
+        };
+        self.memoized(
+            &self.guides,
+            GUIDES_KEY,
+            ttl::GUIDES,
+            Refresh::Force,
+            || client.money_guides(),
+        )
+        .await
     }
 
     pub async fn mapping(&self, refresh: Refresh) -> Result<Fresh<Arc<Vec<ItemMapping>>>> {

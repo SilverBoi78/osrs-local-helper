@@ -1,0 +1,31 @@
+---
+source: crates/osrs-engine/tests/golden.rs
+expression: report(&account)
+---
+AVAILABLE (20)
+     1,161,751 gp/h  Smelting steel bars at the Blast Furnace [High] - you have 30 Smithing, The Giant Dwarf (started) ⚠ 2
+     1,039,201 gp/h  Tanning red dragonhide [Low] - no requirements ⚠ 1
+       895,232 gp/h  Killing green dragons [Moderate] - you have combat level 80
+       747,686 gp/h  Tanning green dragonhide [Low] - no requirements ⚠ 1
+       730,011 gp/h  Tanning black dragonhide [Low] - no requirements ⚠ 1
+       670,406 gp/h  Tanning blue dragonhide [Low] - no requirements ⚠ 1
+       597,616 gp/h  Barrows [High] - you have Priest in Peril, 43 Prayer, 50 Magic
+       584,008 gp/h  Killing blue dragons [Moderate] - you have 70 Ranged
+       554,184 gp/h  Stringing yew longbows [Moderate] - you have 70 Fletching
+       550,850 gp/h  Cleaning grimy toadflax [High] - you have 30 Herblore, Druidic Ritual ⚠ 1
+       327,346 gp/h  Cutting yew logs [Low] - you have 60 Woodcutting
+       313,850 gp/h  Cleaning grimy ranarr weed [High] - you have 25 Herblore, Druidic Ritual ⚠ 1
+       312,227 gp/h  Charging air orbs [Moderate] - you have 66 Magic
+       222,570 gp/h  Smithing steel cannonballs [Low] - you have 35 Smithing, Dwarf Cannon
+       110,396 gp/h  Killing chaos druids [Low] - you have combat level 40
+        64,329 gp/h  Killing hill giants [Moderate] - you have 30 Attack, 30 Strength, 30 Defence
+        54,010 gp/h  Smelting steel bars [Low] - you have 30 Smithing
+        40,281 gp/h  Killing cows and tanning cowhide [Low] - no requirements ⚠ 1
+        12,323 gp/h  Killing chickens [Low] - no requirements
+         8,500 gp/h  Picking potatoes [Low] - no requirements
+UNCONFIRMED (0)
+NEARLY (3)
+     1,505,663 gp/h  Killing Zulrah [High] - 5 more Ranged levels
+       755,338 gp/h  Crafting nature runes through the Abyss [High] - finish Enter the Abyss
+       667,996 gp/h  Collecting snape grass [Low] - finish Lunar Diplomacy
+considered 38 · unprofitable 1 · no price 0

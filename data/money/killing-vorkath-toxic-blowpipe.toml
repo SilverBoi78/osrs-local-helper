@@ -1,0 +1,279 @@
+# Killing Vorkath using Bandos godsword and toxic blowpipe
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Killing Vorkath using Bandos godsword and toxic blowpipe"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Killing_Vorkath_(Toxic_blowpipe)"
+category = "Combat"
+members = true
+intensity = "high"
+actions_per_hour = 22
+action = "kills"
+
+requires = [
+  { quest = "Dragon Slayer II" },
+  { skill = "Ranged", level = 90 },
+]
+recommended = [
+  { skill = "Prayer", level = 74, why = "Rigour" },
+  { skill = "Defence", level = 80 },
+]
+
+[[input]]
+item = "Zulrah's scales"
+per_hour = 1750
+
+[[input]]
+item = "Amethyst dart"
+per_hour = 500
+
+[[input]]
+item = "Dark crab"
+per_hour = 100
+
+[[input]]
+item = "Extended anti-venom+(4)"
+per_hour = 2.5
+
+[[input]]
+item = "Divine ranging potion(4)"
+per_hour = 3
+
+[[input]]
+item = "Divine super combat potion(4)"
+per_hour = 3
+
+[[input]]
+item = "Extended super antifire(4)"
+per_hour = 2.5
+
+[[input]]
+item = "Super restore(4)"
+per_hour = 15
+
+[[output]]
+item = "Superior dragon bones"
+per_action = 2
+
+[[output]]
+item = "Rune longsword"
+per_action = 0.166667
+
+[[output]]
+item = "Rune kiteshield"
+per_action = 0.166667
+
+[[output]]
+item = "Dragon battleaxe"
+per_action = 0.026667
+
+[[output]]
+item = "Dragon platelegs"
+per_action = 0.026667
+
+[[output]]
+item = "Dragon plateskirt"
+per_action = 0.026667
+
+[[output]]
+item = "Battlestaff"
+per_action = 0.533333
+
+[[output]]
+item = "Dragonbone necklace"
+per_action = 0.001
+
+[[output]]
+item = "Chaos rune"
+per_action = 24
+
+[[output]]
+item = "Death rune"
+per_action = 20
+
+[[output]]
+item = "Wrath rune"
+per_action = 1.8
+
+[[output]]
+item = "Green dragonhide"
+per_action = 2.566667
+
+[[output]]
+item = "Blue dragonhide"
+per_action = 4.933333
+
+[[output]]
+item = "Red dragonhide"
+per_action = 2.1
+
+[[output]]
+item = "Black dragonhide"
+per_action = 1.866667
+
+[[output]]
+item = "Onyx bolt tips"
+per_action = 0.548649
+
+[[output]]
+item = "Rune dart tip"
+per_action = 3.5
+
+[[output]]
+item = "Dragon dart tip"
+per_action = 2.4
+
+[[output]]
+item = "Dragon arrowtips"
+per_action = 1.5
+
+[[output]]
+item = "Dragonstone bolt tips"
+per_action = 1.497297
+
+[[output]]
+item = "Diamond bolt tips"
+per_action = 0.495495
+
+[[output]]
+item = "Emerald bolt tips"
+per_action = 0.396396
+
+[[output]]
+item = "Ruby bolt tips"
+per_action = 0.396396
+
+[[output]]
+item = "Sapphire bolt tips"
+per_action = 0.099099
+
+[[output]]
+item = "Adamantite ore"
+per_action = 1.866667
+
+[[output]]
+item = "Diamond"
+per_action = 0.8
+
+[[output]]
+item = "Grapes"
+per_action = 18.333333
+
+[[output]]
+item = "Magic logs"
+per_action = 3.333333
+
+[[output]]
+item = "Dragonstone"
+per_action = 0.1
+
+[[output]]
+item = "Dragon bolts (unf)"
+per_action = 8
+
+[[output]]
+item = "Snapdragon seed"
+per_action = 0.017813
+
+[[output]]
+item = "Ranarr seed"
+per_action = 0.0048
+
+[[output]]
+item = "Torstol seed"
+per_action = 0.016853
+
+[[output]]
+item = "Watermelon seed"
+per_action = 0.0504
+
+[[output]]
+item = "Willow seed"
+per_action = 0.0032
+
+[[output]]
+item = "Mahogany seed"
+per_action = 0.00288
+
+[[output]]
+item = "Maple seed"
+per_action = 0.00288
+
+[[output]]
+item = "Teak seed"
+per_action = 0.00288
+
+[[output]]
+item = "Papaya tree seed"
+per_action = 0.00224
+
+[[output]]
+item = "Palm tree seed"
+per_action = 0.0016
+
+[[output]]
+item = "Yew seed"
+per_action = 0.00288
+
+[[output]]
+item = "Magic seed"
+per_action = 0.001921
+
+[[output]]
+item = "Dragonfruit tree seed"
+per_action = 0.00096
+
+[[output]]
+item = "Celastrus seed"
+per_action = 0.00064
+
+[[output]]
+item = "Redwood tree seed"
+per_action = 0.00064
+
+[[output]]
+item = "Spirit seed"
+per_action = 0.00128
+value = 70191.868254
+
+[[output]]
+item = "Manta ray"
+per_action = 0.6
+
+[[output]]
+item = "Raw shark"
+per_action = 0.9
+
+[[output]]
+item = "Shark lure"
+per_action = 1.8
+
+[[output]]
+item = "Dragon bones"
+per_action = 0.933333
+
+[[output]]
+item = "Scaly blue dragonhide"
+per_action = 0.1
+
+[[output]]
+item = "Jar of Decay"
+per_action = 0.000333
+
+[[output]]
+item = "Draconic visage"
+per_action = 0.0002
+
+[[output]]
+item = "Skeletal visage"
+per_action = 0.0002
+
+[[output]]
+item = "Rare drop table"
+per_action = 0.033333
+value = 7602.32996
+
+[[output]]
+item = "Coins"
+per_action = 3400
+value = 1

@@ -23,10 +23,12 @@ It reads your public stats, live Grand Exchange prices and wiki data, works out 
 
 | Today | Coming next |
 | --- | --- |
-| Your stats from the hiscores: levels, XP, combat level, boss kills, clues | Ranked money makers you can do right now, with the maths shown |
-| Live GE prices: instant buy/sell, flip margin after tax, hourly volume, buy limit | Chat with a local model that calls the engine for every number |
-| Works offline from a local cache, and tells you how old the data is | XP planner, gear upgrades per GP, boss readiness checks |
-| Finds Ollama, LM Studio or llama.cpp running on your machine | More account types (ironman modes are out of scope for now) |
+| **Money makers ranked for your account**: GP/hr at live prices, the requirements you meet, and what's almost unlocked | Chat with a local model that calls the engine for every number |
+| Quests and diaries through [WikiSync](https://oldschool.runescape.wiki/w/RS:SYNC), so quest-locked methods count | XP planner, gear upgrades per GP, boss readiness checks |
+| Your stats from the hiscores: levels, XP, combat level, boss kills, clues | Goals and progress tracking |
+| Live GE prices: instant buy/sell, flip margin after tax, hourly volume, buy limit | More account types (ironman modes are out of scope for now) |
+| Works offline from a local cache, and tells you how old the data is | |
+| Picks and downloads a local AI model that fits your GPU (Ollama or LM Studio) | |
 
 The full roadmap is in [docs/PLAN.md](docs/PLAN.md).
 

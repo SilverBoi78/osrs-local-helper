@@ -23,6 +23,7 @@ rust-version = "1.90"
 osrs-data = { path = "crates/osrs-data" }
 osrs-store = { path = "crates/osrs-store" }
 osrs-engine = { path = "crates/osrs-engine" }
+osrs-tools = { path = "crates/osrs-tools" }
 osrs-llm = { path = "crates/osrs-llm" }
 
 # Runtime
@@ -54,6 +55,7 @@ tauri-plugin-opener = "2.7.3"
 # Testing
 wiremock = "0.6.5"
 proptest = "1.12.0"
+insta = "1.49.0"
 tempfile = "3.27.0"
 
 [workspace.lints.rust]

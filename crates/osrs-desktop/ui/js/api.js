@@ -17,6 +17,10 @@ export const api = {
   setModel: (endpoint, model) => invoke("set_model", { endpoint, model }),
   clearCache: () => invoke("clear_cache"),
   aiRecommendation: () => invoke("ai_recommendation"),
+  moneyReport: (force = false, lowEffort = false) => invoke("money_report", { force, lowEffort }),
+  wikiGuidesInfo: () => invoke("wiki_guides_info"),
+  updateWikiGuides: () => invoke("update_wiki_guides"),
+  setMembers: (members) => invoke("set_members", { members }),
   /** Download a model; `onProgress` gets {status, completed, total, done}. */
   downloadModel: (baseUrl, kind, model, onProgress) => {
     if (!tauri) return invoke("download_model", { baseUrl, kind, model, onProgress });

@@ -1,0 +1,17 @@
+# Picking potatoes
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Picking potatoes"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Picking_potatoes"
+category = "Collecting"
+members = false
+intensity = "low"
+actions_per_hour = 500
+action = "potatoes"
+
+requires = []
+
+[[output]]
+item = "Potato"
+per_action = 1

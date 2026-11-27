@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { busy, h, toast } from "../dom.js";
+import { ago, busy, h, toast } from "../dom.js";
 import { aiSetup } from "./ai-setup.js";
 
 const REPO = "https://github.com/SilverBoi78/osrs-local-helper";
@@ -45,7 +45,42 @@ function account(ctx) {
     h("p", { class: "lead" }, "The RuneScape name this helper is set up for."),
     h("div", { class: "row" }, input, save),
     error,
+    h(
+      "div",
+      { class: "row", style: { justifyContent: "space-between", marginTop: "18px" } },
+      h("div", {}, h("div", {}, "Membership"), h("p", { class: "hint" }, "The hiscores can't tell, so money suggestions use this.")),
+      membership(ctx),
+    ),
   );
+}
+
+function membership(ctx) {
+  const seg = h("div", { class: "segmented" });
+  const draw = () =>
+    seg.replaceChildren(
+      ...[
+        ["Member", true],
+        ["Free-to-play", false],
+      ].map(([label, value]) =>
+        h(
+          "button",
+          {
+            type: "button",
+            class: ctx.info.members === value ? "active" : "",
+            onclick: async () => {
+              await api.setMembers(value);
+              ctx.info.members = value;
+              ctx.money = null;
+              draw();
+              toast(value ? "Showing members methods" : "Showing free-to-play methods");
+            },
+          },
+          label,
+        ),
+      ),
+    );
+  draw();
+  return seg;
 }
 
 function model(ctx) {
@@ -139,12 +174,42 @@ function storage(ctx) {
     h("h2", {}, "Data on this computer"),
     h("p", { class: "lead" }, "Prices and stats are cached here so the app stays quick and works offline."),
     h("div", { class: "path selectable" }, ctx.info.dataDir),
+    wikiGuides(ctx),
     h(
       "div",
       { class: "row", style: { marginTop: "16px", justifyContent: "space-between" } },
       h("p", { class: "hint" }, "Clearing the cache keeps your stat history."),
       clear,
     ),
+  );
+}
+
+function wikiGuides(ctx) {
+  const status = h("p", { class: "hint" }, "Checking…");
+  const update = h("button", { class: "btn", type: "button" }, "Download");
+  const show = (info) => {
+    status.textContent = info.count
+      ? `${info.count} money-making guides from the OSRS Wiki, downloaded ${ago(info.fetchedAt)}.`
+      : "Add the OSRS Wiki's full list of money-making guides (about 650) to your suggestions.";
+    update.textContent = info.count ? "Update" : "Download";
+  };
+  api.wikiGuidesInfo().then(show, () => (status.textContent = ""));
+  update.addEventListener("click", () =>
+    busy(update, async () => {
+      try {
+        show(await api.updateWikiGuides());
+        ctx.money = null;
+        toast("Wiki guides updated");
+      } catch (err) {
+        toast(`Couldn't download: ${err}`);
+      }
+    }),
+  );
+  return h(
+    "div",
+    { class: "row", style: { justifyContent: "space-between", marginTop: "16px" } },
+    h("div", { class: "grow" }, h("div", {}, "Wiki guides"), status),
+    update,
   );
 }
 

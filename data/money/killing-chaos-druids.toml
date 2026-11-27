@@ -1,0 +1,66 @@
+# Killing chaos druids
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Killing chaos druids"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Killing_chaos_druids"
+category = "Combat"
+members = true
+intensity = "low"
+actions_per_hour = 300
+action = "kills"
+
+requires = [
+  { combat = 40 },
+]
+recommended = [
+  { skill = "Prayer", level = 25, why = "Protect Item" },
+]
+
+[[output]]
+item = "Grimy harralander"
+per_action = 0.048425
+
+[[output]]
+item = "Grimy ranarr weed"
+per_action = 0.037963
+
+[[output]]
+item = "Grimy irit leaf"
+per_action = 0.02764
+
+[[output]]
+item = "Grimy avantoe"
+per_action = 0.020707
+
+[[output]]
+item = "Grimy kwuarm"
+per_action = 0.017275
+
+[[output]]
+item = "Grimy cadantine"
+per_action = 0.01382
+
+[[output]]
+item = "Grimy lantadyme"
+per_action = 0.010362
+
+[[output]]
+item = "Grimy dwarf weed"
+per_action = 0.010362
+
+[[output]]
+item = "Law rune"
+per_action = 0.109375
+
+[[output]]
+item = "Nature rune"
+per_action = 0.023438
+
+[[output]]
+item = "Mithril bolts"
+per_action = 0.195312
+
+[[output]]
+item = "Ensouled chaos druid head"
+per_action = 0.028571

@@ -1,0 +1,120 @@
+# Killing green dragons
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Killing green dragons"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Killing_green_dragons"
+category = "Combat"
+members = true
+intensity = "moderate"
+actions_per_hour = 180
+action = "kills"
+
+requires = [
+  { any_of = [{ combat = 80 }, { skill = "Ranged", level = 60 }] },
+]
+recommended = [
+  { skill = "Prayer", level = 25, why = "Protect Item" },
+]
+
+[[input]]
+item = "Extended antifire(4)"
+per_hour = 1.5
+
+[[input]]
+item = "Burning amulet(5)"
+per_action = 0.016
+
+[[input]]
+item = "Super combat potion(4)"
+per_hour = 2.5
+
+[[input]]
+item = "Blighted manta ray"
+per_hour = 40
+
+[[input]]
+item = "Blighted super restore(4)"
+per_hour = 18
+
+[[output]]
+item = "Dragon bones"
+per_action = 1
+
+[[output]]
+item = "Green dragonhide"
+per_action = 1
+
+[[output]]
+item = "Nature rune"
+per_action = 0.585938
+
+[[output]]
+item = "Law rune"
+per_action = 0.070312
+
+[[output]]
+item = "Fire rune"
+per_action = 0.289062
+
+[[output]]
+item = "Adamantite ore"
+per_action = 0.023438
+
+[[output]]
+item = "Coins"
+per_action = 54.929688
+value = 1
+
+[[output]]
+item = "Grimy harralander"
+per_action = 0.012821
+
+[[output]]
+item = "Grimy ranarr weed"
+per_action = 0.01007
+
+[[output]]
+item = "Grimy irit leaf"
+per_action = 0.007326
+
+[[output]]
+item = "Grimy avantoe"
+per_action = 0.005495
+
+[[output]]
+item = "Grimy kwuarm"
+per_action = 0.004577
+
+[[output]]
+item = "Grimy cadantine"
+per_action = 0.003662
+
+[[output]]
+item = "Grimy lantadyme"
+per_action = 0.002746
+
+[[output]]
+item = "Grimy dwarf weed"
+per_action = 0.002746
+
+[[output]]
+item = "Adamant full helm"
+per_action = 0.007812
+
+[[output]]
+item = "Mithril kiteshield"
+per_action = 0.007812
+
+[[output]]
+item = "Rune dagger"
+per_action = 0.007812
+
+[[output]]
+item = "Ensouled dragon head"
+per_action = 0.028571
+
+[[output]]
+item = "Gem drop table"
+per_action = 0.039062
+value = 363.321899

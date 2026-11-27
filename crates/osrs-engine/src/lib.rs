@@ -5,6 +5,7 @@
 
 pub mod combat;
 pub mod ge;
+pub mod money;
 pub mod skills;
 pub mod xp;
 

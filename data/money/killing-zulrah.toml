@@ -1,0 +1,240 @@
+# Killing Zulrah
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Killing Zulrah"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Killing_Zulrah"
+category = "Combat"
+members = true
+intensity = "high"
+actions_per_hour = 20
+action = "kills"
+
+requires = [
+  { quest = "Regicide", started = true },
+  { skill = "Ranged", level = 80 },
+  { skill = "Defence", level = 70 },
+  { skill = "Prayer", level = 45 },
+]
+recommended = [
+  { skill = "Magic", level = 85 },
+]
+
+[[input]]
+item = "Zul-andra teleport"
+per_action = 0.5
+
+[[input]]
+item = "Prayer potion(4)"
+per_action = 0.5
+
+[[input]]
+item = "Divine ranging potion(4)"
+per_action = 0.15
+
+[[input]]
+item = "Extended anti-venom+(4)"
+per_action = 0.125
+
+[[input]]
+item = "Ring of recoil"
+per_action = 0.5
+
+[[input]]
+item = "Dark crab"
+per_action = 3
+
+[[input]]
+item = "Amethyst dart"
+per_action = 6.5
+
+[[input]]
+item = "Zulrah's scales"
+per_action = 4.35
+
+[[input]]
+item = "Trident of the Swamp"
+per_action = 26
+value = 447
+
+[[input]]
+item = "Magic potion(4)"
+per_action = 0.15
+
+[[output]]
+item = "Zulrah's scales"
+per_action = 219.580321
+
+[[output]]
+item = "Tanzanite fang"
+per_action = 0.001953
+
+[[output]]
+item = "Magic fang"
+per_action = 0.001953
+
+[[output]]
+item = "Serpentine visage"
+per_action = 0.001953
+
+[[output]]
+item = "Uncut onyx"
+per_action = 0.001953
+
+[[output]]
+item = "Dragon med helm"
+per_action = 0.016064
+
+[[output]]
+item = "Dragon halberd"
+per_action = 0.016064
+
+[[output]]
+item = "Law rune"
+per_action = 19.277108
+
+[[output]]
+item = "Death rune"
+per_action = 24.096386
+
+[[output]]
+item = "Chaos rune"
+per_action = 38.554217
+
+[[output]]
+item = "Pure essence"
+per_action = 120.481928
+
+[[output]]
+item = "Toadflax"
+per_action = 0.401606
+
+[[output]]
+item = "Snapdragon"
+per_action = 0.160643
+
+[[output]]
+item = "Dwarf weed"
+per_action = 0.481928
+
+[[output]]
+item = "Torstol"
+per_action = 0.160643
+
+[[output]]
+item = "Flax"
+per_action = 80.321285
+
+[[output]]
+item = "Snakeskin"
+per_action = 3.092369
+
+[[output]]
+item = "Dragonstone bolt tips"
+per_action = 0.771084
+
+[[output]]
+item = "Yew logs"
+per_action = 2.811245
+
+[[output]]
+item = "Coal"
+per_action = 12.851406
+
+[[output]]
+item = "Runite ore"
+per_action = 0.176707
+
+[[output]]
+item = "Magic seed"
+per_action = 0.032129
+
+[[output]]
+item = "Calquat tree seed"
+per_action = 0.096386
+
+[[output]]
+item = "Papaya tree seed"
+per_action = 0.144578
+
+[[output]]
+item = "Palm tree seed"
+per_action = 0.048193
+
+[[output]]
+item = "Toadflax seed"
+per_action = 0.032129
+
+[[output]]
+item = "Snapdragon seed"
+per_action = 0.016064
+
+[[output]]
+item = "Dwarf weed seed"
+per_action = 0.032129
+
+[[output]]
+item = "Torstol seed"
+per_action = 0.016064
+
+[[output]]
+item = "Spirit seed"
+per_action = 0.004016
+value = 70191.868254
+
+[[output]]
+item = "Zul-andra teleport"
+per_action = 0.481928
+
+[[output]]
+item = "Dragon bones"
+per_action = 0.771084
+
+[[output]]
+item = "Coconut"
+per_action = 0.963855
+
+[[output]]
+item = "Swamp tar"
+per_action = 40.160643
+
+[[output]]
+item = "Grapes"
+per_action = 12.048193
+
+[[output]]
+item = "Battlestaff"
+per_action = 0.803213
+
+[[output]]
+item = "Antidote++(4)"
+per_action = 0.722892
+
+[[output]]
+item = "Raw shark"
+per_action = 1.26506
+
+[[output]]
+item = "Shark lure"
+per_action = 2.53012
+
+[[output]]
+item = "Manta ray"
+per_action = 0.843373
+
+[[output]]
+item = "Mahogany logs"
+per_action = 3.212851
+
+[[output]]
+item = "Adamantite bar"
+per_action = 1.285141
+
+[[output]]
+item = "Jar of Swamp"
+per_action = 0.000333
+
+[[output]]
+item = "Rare drop table"
+per_action = 0.040161
+value = 7602.32996

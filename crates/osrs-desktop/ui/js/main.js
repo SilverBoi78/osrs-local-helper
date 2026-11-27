@@ -3,6 +3,7 @@ import { h, icon } from "./dom.js";
 import { icons } from "./icons.js";
 import { onboarding } from "./views/onboarding.js";
 import { overview } from "./views/overview.js";
+import { money } from "./views/money.js";
 import { prices } from "./views/prices.js";
 import { settings } from "./views/settings.js";
 
@@ -10,6 +11,7 @@ const app = document.getElementById("app");
 
 const routes = {
   overview: { label: "Overview", icon: icons.home, view: overview },
+  money: { label: "Money", icon: icons.trend, view: money },
   prices: { label: "Prices", icon: icons.coins, view: prices },
   settings: { label: "Settings", icon: icons.sliders, view: settings },
 };
@@ -20,6 +22,7 @@ const ctx = {
   player: null,
   servers: null,
   lastItemId: null,
+  money: null,
   navigate,
   updateSidebar,
   rescanModels,

@@ -1,12 +1,14 @@
 import { api } from "../api.js";
 import { ago, busy, fmt, h, icon } from "../dom.js";
 import { icons } from "../icons.js";
+import { topPicks } from "./money.js";
 
 const categories = ["combat", "gathering", "artisan", "support"];
 
 export function overview(ctx) {
   const page = h("div", { class: "page" });
   let tab = "skills";
+  let picks = null;
 
   if (ctx.player) draw(ctx.player);
   else page.append(h("div", { class: "skeleton", style: { height: "120px" } }));
@@ -103,7 +105,7 @@ export function overview(ctx) {
     };
     drawTabs();
 
-    page.replaceChildren(hero, h("div", { class: "section-bar" }, tabs, legend), content);
+    page.replaceChildren(hero, picks ?? (picks = topPicks(ctx)), h("div", { class: "section-bar" }, tabs, legend), content);
   }
 }
 

@@ -114,3 +114,64 @@ async fn prices_bulk_endpoints_parse() {
     let five = prices.five_minute().await.unwrap();
     assert!(!five.data.is_empty());
 }
+
+#[tokio::test]
+async fn wikisync_parses_quests_and_diaries() {
+    use osrs_data::{QuestState, WikiSyncClient};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/runelite/player/Mid%20Main/STANDARD"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(fixture("wikisync_mid_main.json")))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/runelite/player/nobody/STANDARD"))
+        .respond_with(
+            ResponseTemplate::new(400)
+                .set_body_string(r#"{"code":"NO_USER_DATA","error":"No user data found."}"#),
+        )
+        .mount(&server)
+        .await;
+
+    let ws = WikiSyncClient::with_base(client().unwrap(), server.uri());
+    let data = ws.lookup("Mid Main").await.unwrap().unwrap();
+    assert_eq!(data.quest("druidic ritual"), QuestState::Done);
+    assert_eq!(data.quest("Regicide"), QuestState::Started);
+    assert_eq!(data.quest("Dragon Slayer II"), QuestState::NotStarted);
+    assert!(data.diary_done("varrock", "easy"));
+    assert!(!data.diary_done("Varrock", "Elite"));
+    assert_eq!(data.levels["Herblore"], 52);
+
+    assert!(ws.lookup("nobody").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn wiki_guides_page_through_bucket() {
+    use osrs_data::WikiClient;
+    use wiremock::matchers::query_param_contains;
+    let server = MockServer::start().await;
+    let row = |n: usize| {
+        format!(r#"{{"page_name":"Money making guide/G{n}","json":"{{\"activity\":\"G{n}\"}}"}}"#)
+    };
+    let first: Vec<String> = (0..500).map(row).collect();
+    Mock::given(method("GET"))
+        .and(query_param_contains("query", "offset(0)"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(format!(r#"{{"bucket":[{}]}}"#, first.join(","))),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(query_param_contains("query", "offset(500)"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(format!(r#"{{"bucket":[{}]}}"#, row(500))),
+        )
+        .mount(&server)
+        .await;
+
+    let wiki = WikiClient::with_api(client().unwrap(), format!("{}/api.php", server.uri()));
+    let guides = wiki.money_guides().await.unwrap();
+    assert_eq!(guides.len(), 501);
+    assert_eq!(guides[0].data["activity"], "G0");
+}

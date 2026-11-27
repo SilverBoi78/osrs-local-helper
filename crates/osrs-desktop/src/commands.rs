@@ -47,6 +47,7 @@ fn refresh(force: bool) -> Refresh {
 pub struct AppInfo {
     version: &'static str,
     player_name: Option<String>,
+    members: bool,
     model_endpoint: Option<String>,
     model: Option<String>,
     config_path: String,
@@ -59,6 +60,7 @@ pub fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
     Ok(AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         player_name: config.player.name.clone(),
+        members: config.player.is_member(),
         model_endpoint: config.model.endpoint.clone(),
         model: config.model.model.clone(),
         config_path: state.config_path.display().to_string(),
@@ -309,4 +311,70 @@ pub async fn download_model(
         c.model.endpoint = Some(base_url.trim_end_matches('/').to_string());
         c.model.model = Some(model);
     })
+}
+
+/// The ranked money report for the configured player.
+#[tauri::command]
+pub async fn money_report(
+    state: State<'_, AppState>,
+    force: bool,
+    low_effort: bool,
+) -> CmdResult<Option<osrs_tools::money::MoneyView>> {
+    let (name, members) = {
+        let c = state.config();
+        (c.player.name.clone(), c.player.is_member())
+    };
+    let Some(name) = name else { return Ok(None) };
+    let options = osrs_tools::money::MoneyOptions {
+        refresh: refresh(force),
+        filter: osrs_engine::money::Filter {
+            max_intensity: low_effort.then_some(osrs_engine::money::Intensity::Low),
+            min_gp_per_hour: None,
+        },
+        include_wiki: true,
+    };
+    let mut view = osrs_tools::money::money_report(&state.hub, &name, members, &options)
+        .await
+        .map_err(|e| message(&e))?;
+    // The screen shows the top of each list; don't ship hundreds of methods.
+    let report = &mut view.report;
+    report.available.truncate(40);
+    report.unconfirmed.truncate(15);
+    report.nearly.truncate(10);
+    Ok(Some(view))
+}
+
+/// How many wiki guides are downloaded on this computer, and when.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuidesInfo {
+    count: usize,
+    fetched_at: Option<i64>,
+}
+
+#[tauri::command]
+pub fn wiki_guides_info(state: State<'_, AppState>) -> CmdResult<GuidesInfo> {
+    let local = state.hub.money_guides_local().map_err(|e| message(&e))?;
+    Ok(GuidesInfo {
+        count: local.as_ref().map(|g| g.value.len()).unwrap_or(0),
+        fetched_at: local.map(|g| g.fetched_at),
+    })
+}
+
+#[tauri::command]
+pub async fn update_wiki_guides(state: State<'_, AppState>) -> CmdResult<GuidesInfo> {
+    let fresh = state
+        .hub
+        .update_money_guides()
+        .await
+        .map_err(|e| message(&e))?;
+    Ok(GuidesInfo {
+        count: fresh.value.len(),
+        fetched_at: Some(fresh.fetched_at),
+    })
+}
+
+#[tauri::command]
+pub fn set_members(state: State<'_, AppState>, members: bool) -> CmdResult<()> {
+    state.update_config(|c| c.player.members = Some(members))
 }

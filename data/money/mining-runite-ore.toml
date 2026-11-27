@@ -1,0 +1,19 @@
+# Mining runite ore
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Mining runite ore"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Mining_runite_ore"
+category = "Skilling"
+members = true
+intensity = "low"
+actions_per_hour = 65
+action = "ores mined"
+
+requires = [
+  { skill = "Mining", level = 85 },
+]
+
+[[output]]
+item = "Runite ore"
+per_action = 1

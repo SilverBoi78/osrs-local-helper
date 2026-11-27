@@ -33,6 +33,10 @@ fn main() {
             commands::clear_cache,
             commands::ai_recommendation,
             commands::download_model,
+            commands::money_report,
+            commands::wiki_guides_info,
+            commands::update_wiki_guides,
+            commands::set_members,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSRS Local Helper");

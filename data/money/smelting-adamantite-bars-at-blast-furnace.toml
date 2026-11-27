@@ -1,0 +1,37 @@
+# Smithing adamantite bars at the Blast Furnace
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Smithing adamantite bars at the Blast Furnace"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Smelting_adamantite_bars_at_Blast_Furnace"
+category = "Skilling"
+members = true
+intensity = "high"
+actions_per_hour = 2700
+action = "bars made"
+
+requires = [
+  { skill = "Smithing", level = 70 },
+  { quest = "The Giant Dwarf", started = true },
+]
+
+[[input]]
+item = "Coins"
+per_hour = 72000
+value = 1
+
+[[input]]
+item = "Adamantite ore"
+per_action = 1
+
+[[input]]
+item = "Coal"
+per_action = 3
+
+[[input]]
+item = "Stamina potion(4)"
+per_hour = 9
+
+[[output]]
+item = "Adamantite bar"
+per_action = 1

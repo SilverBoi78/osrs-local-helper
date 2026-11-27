@@ -1,0 +1,30 @@
+# Tanning black dragonhide
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Tanning black dragonhide"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Tanning_black_dragonhide"
+category = "Processing"
+members = true
+intensity = "low"
+actions_per_hour = 3500
+action = "hides"
+
+requires = []
+
+[[input]]
+item = "Coins"
+per_action = 20
+value = 1
+
+[[input]]
+item = "Black dragonhide"
+per_action = 1
+
+[[input]]
+item = "Energy potion(4)"
+per_action = 0.038462
+
+[[output]]
+item = "Black dragon leather"
+per_action = 1

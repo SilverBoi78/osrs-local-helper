@@ -1,0 +1,148 @@
+# Killing blue dragons
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Killing blue dragons"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Killing_blue_dragons"
+category = "Combat"
+members = true
+intensity = "moderate"
+actions_per_hour = 100
+action = "kills"
+
+requires = [
+  { any_of = [{ combat = 90 }, { skill = "Ranged", level = 70 }] },
+]
+recommended = [
+  { skill = "Agility", level = 70, why = "Taverley shortcut" },
+]
+
+[[input]]
+item = "Antifire potion(4)"
+per_hour = 2.5
+
+[[input]]
+item = "Falador teleport (tablet)"
+per_hour = 8
+
+[[output]]
+item = "Dragon bones"
+per_action = 1
+
+[[output]]
+item = "Blue dragonhide"
+per_action = 1
+
+[[output]]
+item = "Water rune"
+per_action = 4.6875
+
+[[output]]
+item = "Nature rune"
+per_action = 0.585938
+
+[[output]]
+item = "Law rune"
+per_action = 0.070307
+
+[[output]]
+item = "Fire rune"
+per_action = 0.289062
+
+[[output]]
+item = "Adamantite ore"
+per_action = 0.023436
+
+[[output]]
+item = "Bass"
+per_action = 0.023436
+
+[[output]]
+item = "Coins"
+per_action = 54.92922
+value = 1
+
+[[output]]
+item = "Grimy guam leaf"
+per_action = 0.029326
+
+[[output]]
+item = "Grimy marrentill"
+per_action = 0.021978
+
+[[output]]
+item = "Grimy tarromin"
+per_action = 0.016474
+
+[[output]]
+item = "Grimy harralander"
+per_action = 0.012821
+
+[[output]]
+item = "Grimy ranarr weed"
+per_action = 0.01007
+
+[[output]]
+item = "Grimy irit leaf"
+per_action = 0.007326
+
+[[output]]
+item = "Grimy avantoe"
+per_action = 0.005495
+
+[[output]]
+item = "Grimy kwuarm"
+per_action = 0.004577
+
+[[output]]
+item = "Grimy cadantine"
+per_action = 0.003662
+
+[[output]]
+item = "Grimy lantadyme"
+per_action = 0.002746
+
+[[output]]
+item = "Grimy dwarf weed"
+per_action = 0.002746
+
+[[output]]
+item = "Steel platelegs"
+per_action = 0.03125
+
+[[output]]
+item = "Steel battleaxe"
+per_action = 0.023436
+
+[[output]]
+item = "Mithril axe"
+per_action = 0.023436
+
+[[output]]
+item = "Mithril spear"
+per_action = 0.015625
+
+[[output]]
+item = "Adamant full helm"
+per_action = 0.007812
+
+[[output]]
+item = "Mithril kiteshield"
+per_action = 0.007812
+
+[[output]]
+item = "Rune dagger"
+per_action = 0.007812
+
+[[output]]
+item = "Ensouled dragon head"
+per_action = 0.02
+
+[[output]]
+item = "Gem drop table"
+per_action = 0.039062
+value = 363.321899
+
+[[output]]
+item = "Scaly blue dragonhide"
+per_action = 0.02

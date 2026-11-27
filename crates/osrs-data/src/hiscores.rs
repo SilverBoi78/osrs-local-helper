@@ -47,6 +47,11 @@ impl Player {
         self.skill("Overall")
     }
 
+    /// Parse a hiscores `index_lite.json` response body.
+    pub fn from_hiscores_json(body: &str, fallback_name: &str) -> serde_json::Result<Player> {
+        serde_json::from_str::<RawResponse>(body).map(|raw| raw.into_player(fallback_name))
+    }
+
     /// Activities the player is ranked in.
     pub fn ranked_activities(&self) -> impl Iterator<Item = &ActivityEntry> {
         self.activities.iter().filter(|a| a.score.is_some())

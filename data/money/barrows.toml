@@ -1,0 +1,169 @@
+# Barrows
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Barrows"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Barrows"
+category = "Combat"
+members = true
+intensity = "high"
+actions_per_hour = 12
+action = "kills"
+
+requires = [
+  { quest = "Priest in Peril" },
+  { skill = "Prayer", level = 43, why = "protection prayers" },
+  { skill = "Magic", level = 50 },
+]
+recommended = [
+  { skill = "Magic", level = 75, why = "powered staves" },
+]
+
+[[input]]
+item = "Super restore(4)"
+per_action = 0.5
+
+[[input]]
+item = "Monkfish"
+per_action = 2
+
+[[input]]
+item = "Barrows teleport (tablet)"
+per_action = 1
+
+[[input]]
+item = "Death rune"
+per_action = 45
+
+[[input]]
+item = "Chaos rune"
+per_action = 45
+
+[[input]]
+item = "Fire rune"
+per_action = 225
+
+[[input]]
+item = "Strange old lockpick (full)"
+per_action = 0.03
+
+[[input]]
+item = "Ring of dueling(8)"
+per_action = 0.125
+
+[[output]]
+item = "Ahrim's hood"
+per_action = 0.002859
+
+[[output]]
+item = "Ahrim's robeskirt"
+per_action = 0.002859
+
+[[output]]
+item = "Ahrim's robetop"
+per_action = 0.002859
+
+[[output]]
+item = "Ahrim's staff"
+per_action = 0.002859
+
+[[output]]
+item = "Dharok's greataxe"
+per_action = 0.002859
+
+[[output]]
+item = "Dharok's helm"
+per_action = 0.002859
+
+[[output]]
+item = "Dharok's platebody"
+per_action = 0.002859
+
+[[output]]
+item = "Dharok's platelegs"
+per_action = 0.002859
+
+[[output]]
+item = "Guthan's chainskirt"
+per_action = 0.002859
+
+[[output]]
+item = "Guthan's helm"
+per_action = 0.002859
+
+[[output]]
+item = "Guthan's platebody"
+per_action = 0.002859
+
+[[output]]
+item = "Guthan's warspear"
+per_action = 0.002859
+
+[[output]]
+item = "Karil's coif"
+per_action = 0.002859
+
+[[output]]
+item = "Karil's crossbow"
+per_action = 0.002859
+
+[[output]]
+item = "Karil's leatherskirt"
+per_action = 0.002859
+
+[[output]]
+item = "Karil's leathertop"
+per_action = 0.002859
+
+[[output]]
+item = "Torag's hammers"
+per_action = 0.002859
+
+[[output]]
+item = "Torag's helm"
+per_action = 0.002859
+
+[[output]]
+item = "Torag's platebody"
+per_action = 0.002859
+
+[[output]]
+item = "Torag's platelegs"
+per_action = 0.002859
+
+[[output]]
+item = "Verac's brassard"
+per_action = 0.002859
+
+[[output]]
+item = "Verac's flail"
+per_action = 0.002859
+
+[[output]]
+item = "Verac's helm"
+per_action = 0.002859
+
+[[output]]
+item = "Verac's plateskirt"
+per_action = 0.002859
+
+[[output]]
+item = "Coins"
+per_action = 996.185771
+value = 1
+
+[[output]]
+item = "Mind rune"
+per_action = 381.947875
+
+[[output]]
+item = "Chaos rune"
+per_action = 162.765563
+
+[[output]]
+item = "Death rune"
+per_action = 99.215662
+
+[[output]]
+item = "Blood rune"
+per_action = 51.87747

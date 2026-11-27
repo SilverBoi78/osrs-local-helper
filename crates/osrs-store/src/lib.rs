@@ -35,6 +35,8 @@ pub enum StoreError {
     ConfigWrite(#[from] toml::ser::Error),
     #[error("cached data is corrupt")]
     Json(#[from] serde_json::Error),
+    #[error("{0}")]
+    Invalid(String),
     #[error("no item with id {0}")]
     UnknownItem(u32),
     #[error("no home folder found to store settings in")]

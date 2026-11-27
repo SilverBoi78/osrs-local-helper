@@ -1,0 +1,24 @@
+# Smithing steel cannonballs
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Smithing steel cannonballs"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Smithing_steel_cannonballs"
+category = "Skilling"
+members = true
+intensity = "low"
+actions_per_hour = 2400
+action = "cannonballs"
+
+requires = [
+  { skill = "Smithing", level = 35 },
+  { quest = "Dwarf Cannon" },
+]
+
+[[input]]
+item = "Steel bar"
+per_action = 0.25
+
+[[output]]
+item = "Steel cannonball"
+per_action = 1

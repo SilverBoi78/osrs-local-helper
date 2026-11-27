@@ -1,0 +1,32 @@
+# Spinning flax
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Spinning flax"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Casting_Spin_Flax"
+category = "Skilling"
+members = true
+intensity = "moderate"
+actions_per_hour = 1200
+action = "casts"
+
+requires = [
+  { skill = "Magic", level = 76 },
+  { quest = "Lunar Diplomacy" },
+]
+
+[[input]]
+item = "Flax"
+per_action = 5
+
+[[input]]
+item = "Astral rune"
+per_action = 1
+
+[[input]]
+item = "Nature rune"
+per_action = 2
+
+[[output]]
+item = "Bow string"
+per_action = 5

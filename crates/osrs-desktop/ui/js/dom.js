@@ -23,8 +23,12 @@ function append(el, children) {
 }
 
 export function icon(svg, cls = "") {
-  const span = h("span", { class: `icon ${cls}`, html: svg, "aria-hidden": "true" });
-  return span.firstElementChild ?? span;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = svg.trim();
+  const el = tpl.content.firstElementChild;
+  el.setAttribute("aria-hidden", "true");
+  if (cls) el.classList.add(...cls.split(" ").filter(Boolean));
+  return el;
 }
 
 const whole = new Intl.NumberFormat();

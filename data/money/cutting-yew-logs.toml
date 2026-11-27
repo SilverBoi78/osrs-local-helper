@@ -1,0 +1,32 @@
+# Cutting yew logs
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Cutting yew logs"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Cutting_yew_logs"
+category = "Skilling"
+members = true
+intensity = "low"
+actions_per_hour = 210
+action = "logs cut"
+
+requires = [
+  { skill = "Woodcutting", level = 60 },
+]
+
+[[input]]
+item = "Secateurs attachment"
+per_action = 0.25
+
+[[output]]
+item = "Yew logs"
+per_action = 1
+
+[[output]]
+item = "Yew leaves"
+per_action = 0.5
+
+[[output]]
+item = "Anima-infused bark"
+per_action = 7.26
+value = 175.8902

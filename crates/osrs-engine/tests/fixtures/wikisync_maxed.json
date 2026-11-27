@@ -1,0 +1,474 @@
+{
+ "username": "Lynx Titan",
+ "timestamp": "2026-11-20T18:00:00.000Z",
+ "quests": {
+  ".": 2,
+  "A Kingdom Divided": 2,
+  "A New Leaf": 2,
+  "A Night at the Theatre": 2,
+  "A Porcine of Interest": 2,
+  "A Ruff Situation": 2,
+  "A Shell of a Friend": 2,
+  "A Soul's Bane": 2,
+  "A Tail of Two Cats": 2,
+  "A Taste of Hope": 2,
+  "Alfred Grimhand's Barcrawl": 2,
+  "Animal Magnetism": 2,
+  "Another Slice of H.A.M.": 2,
+  "At First Light": 2,
+  "Barbarian Training": 2,
+  "Bear Your Soul": 2,
+  "Below Ice Mountain": 2,
+  "Beneath Cursed Sands": 2,
+  "Between a Rock...": 2,
+  "Bone Voyage": 2,
+  "Children of the Sun": 2,
+  "Client of Kourend": 2,
+  "Cold War": 2,
+  "Contact!": 2,
+  "Crab Quest": 2,
+  "Creature of Fenkenstrain": 2,
+  "Current Affairs": 2,
+  "Curse of the Empty Lord": 2,
+  "Daddy's Home": 2,
+  "Darkness of Hallowvale": 2,
+  "Death on the Isle": 2,
+  "Death to the Dorgeshuun": 2,
+  "Defender of Varrock": 2,
+  "Demon Slayer": 2,
+  "Desert Treasure I": 2,
+  "Desert Treasure II - The Fallen Empire": 2,
+  "Devious Minds": 2,
+  "Dragon Slayer II": 2,
+  "Dream Mentor": 2,
+  "Eagles' Peak": 2,
+  "Elemental Workshop I": 2,
+  "Elemental Workshop II": 2,
+  "Enakhra's Lament": 2,
+  "Enlightened Journey": 2,
+  "Ethically Acquired Antiquities": 2,
+  "Fairytale I - Growing Pains": 2,
+  "Fairytale II - Cure a Queen": 2,
+  "Fallen From Grace": 2,
+  "Family Pest": 2,
+  "Forgettable Tale...": 2,
+  "Garden of Tranquillity": 2,
+  "Getting Ahead": 2,
+  "Ghosts Ahoy": 2,
+  "Goblin Diplomacy": 2,
+  "Grim Tales": 2,
+  "His Faithful Servants": 2,
+  "Hopespear's Will": 2,
+  "Horror from the Deep": 2,
+  "Icthlarin's Little Helper": 2,
+  "In Aid of the Myreque": 2,
+  "In Search of Knowledge": 2,
+  "Into the Tombs": 2,
+  "King's Ransom": 2,
+  "Lair of Tarn Razorlor": 2,
+  "Land of the Goblins": 2,
+  "Lunar Diplomacy": 2,
+  "Mage Arena II": 2,
+  "Making Friends with My Arm": 2,
+  "Making History": 2,
+  "Meat and Greet": 2,
+  "Misthalin Mystery": 2,
+  "Monkey Madness II": 2,
+  "Mountain Daughter": 2,
+  "Mourning's End Part II": 2,
+  "Mudfoot's Big Adventure": 2,
+  "My Arm's Big Adventure": 2,
+  "Olaf's Quest": 2,
+  "Pandemonium": 2,
+  "Perilous Moons": 2,
+  "Prying Times": 2,
+  "Rag and Bone Man II": 2,
+  "Rag and Bone Man III": 2,
+  "Ratcatchers": 2,
+  "Recipe for Disaster": 2,
+  "Recipe for Disaster - Another Cook's Quest": 2,
+  "Recipe for Disaster - Culinaromancer": 2,
+  "Recipe for Disaster - Evil Dave": 2,
+  "Recipe for Disaster - King Awowogei": 2,
+  "Recipe for Disaster - Lumbridge Guide": 2,
+  "Recipe for Disaster - Mountain Dwarf": 2,
+  "Recipe for Disaster - Pirate Pete": 2,
+  "Recipe for Disaster - Sir Amik Varze": 2,
+  "Recipe for Disaster - Skrach Uglogwee": 2,
+  "Recipe for Disaster - Wartface & Bentnoze": 2,
+  "Recruitment Drive": 2,
+  "Royal Trouble": 2,
+  "Scrambled!": 2,
+  "Secrets of the North": 2,
+  "Shadow of the Storm": 2,
+  "Shadows of Custodia": 2,
+  "Shield of Arrav": 2,
+  "Sins of the Father": 2,
+  "Skippy and the Mogres": 2,
+  "Sleeping Giants": 2,
+  "Song of the Elves": 2,
+  "Spirits of the Elid": 2,
+  "Swan Song": 2,
+  "Tale of the Righteous": 2,
+  "Tears of Guthix": 2,
+  "Temple of the Eye": 2,
+  "The Ascent of Arceuus": 2,
+  "The Birds and the Wasps": 2,
+  "The Blood Moon Rises": 2,
+  "The Corsair Curse": 2,
+  "The Curse of Arrav": 2,
+  "The Depths of Despair": 2,
+  "The Enchanted Key": 2,
+  "The Eyes of Glouphrie": 2,
+  "The Feud": 2,
+  "The Final Dawn": 2,
+  "The Forsaken Tower": 2,
+  "The Fractured Archive": 2,
+  "The Fremennik Exiles": 2,
+  "The Fremennik Isles": 2,
+  "The Frozen Door": 2,
+  "The Garden of Death": 2,
+  "The General's Shadow": 2,
+  "The Giant Dwarf": 2,
+  "The Golem": 2,
+  "The Hand in the Sand": 2,
+  "The Heart of Darkness": 2,
+  "The Ides of Milk": 2,
+  "The Lost Tribe": 2,
+  "The Path of Glouphrie": 2,
+  "The Queen of Thieves": 2,
+  "The Red Reef": 2,
+  "The Ribbiting Tale of a Lily Pad Labour Dispute": 2,
+  "The Slug Menace": 2,
+  "The Writing's on the Wall": 2,
+  "Tower of Life": 2,
+  "Troubled Tortugans": 2,
+  "Twilight's Promise": 2,
+  "Vale Totems": 2,
+  "Wanted!": 2,
+  "What Lies Below": 2,
+  "While Guthix Sleeps": 2,
+  "X Marks the Spot": 2,
+  "Zogre Flesh Eaters": 2,
+  "Big Chompy Bird Hunting": 2,
+  "Biohazard": 2,
+  "Black Knights' Fortress": 2,
+  "Cabin Fever": 2,
+  "Clock Tower": 2,
+  "Cook's Assistant": 2,
+  "Death Plateau": 2,
+  "Doric's Quest": 2,
+  "Dragon Slayer I": 2,
+  "Druidic Ritual": 2,
+  "Dwarf Cannon": 2,
+  "Eadgar's Ruse": 2,
+  "Enter the Abyss": 2,
+  "Ernest the Chicken": 2,
+  "Family Crest": 2,
+  "Fight Arena": 2,
+  "Fishing Contest": 2,
+  "Gertrude's Cat": 2,
+  "Haunted Mine": 2,
+  "Hazeel Cult": 2,
+  "Heroes' Quest": 2,
+  "Holy Grail": 2,
+  "Imp Catcher": 2,
+  "In Search of the Myreque": 2,
+  "Jungle Potion": 2,
+  "Learning the Ropes": 2,
+  "Legends' Quest": 2,
+  "Lost City": 2,
+  "Mage Arena I": 2,
+  "Merlin's Crystal": 2,
+  "Monk's Friend": 2,
+  "Monkey Madness I": 2,
+  "Mourning's End Part I": 2,
+  "Murder Mystery": 2,
+  "Nature Spirit": 2,
+  "Observatory Quest": 2,
+  "One Small Favour": 2,
+  "Pirate's Treasure": 2,
+  "Plague City": 2,
+  "Priest in Peril": 2,
+  "Prince Ali Rescue": 2,
+  "Rag and Bone Man I": 2,
+  "Regicide": 2,
+  "Romeo & Juliet": 2,
+  "Roving Elves": 2,
+  "Rum Deal": 2,
+  "Rune Mysteries": 2,
+  "Scorpion Catcher": 2,
+  "Sea Slug": 2,
+  "Shades of Mort'ton": 2,
+  "Sheep Herder": 2,
+  "Sheep Shearer": 2,
+  "Shilo Village": 2,
+  "Tai Bwo Wannai Trio": 2,
+  "Temple of Ikov": 2,
+  "The Dig Site": 2,
+  "The Fremennik Trials": 2,
+  "The Grand Tree": 2,
+  "The Great Brain Robbery": 2,
+  "The Knight's Sword": 2,
+  "The Restless Ghost": 2,
+  "The Tourist Trap": 2,
+  "Throne of Miscellania": 2,
+  "Tree Gnome Village": 2,
+  "Tribal Totem": 2,
+  "Troll Romance": 2,
+  "Troll Stronghold": 2,
+  "Underground Pass": 2,
+  "Vampyre Slayer": 2,
+  "Watchtower": 2,
+  "Waterfall Quest": 2,
+  "Witch's House": 2,
+  "Witch's Potion": 2
+ },
+ "achievement_diaries": {
+  "Ardougne": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Desert": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Falador": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Fremennik": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Kandarin": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Karamja": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Kourend & Kebos": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Lumbridge & Draynor": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Morytania": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Varrock": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Western Provinces": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  },
+  "Wilderness": {
+   "Easy": {
+    "complete": true,
+    "tasks": []
+   },
+   "Medium": {
+    "complete": true,
+    "tasks": []
+   },
+   "Hard": {
+    "complete": true,
+    "tasks": []
+   },
+   "Elite": {
+    "complete": true,
+    "tasks": []
+   }
+  }
+ },
+ "levels": {
+  "Attack": 99,
+  "Strength": 99,
+  "Defence": 99,
+  "Hitpoints": 99,
+  "Ranged": 99,
+  "Prayer": 99,
+  "Magic": 99,
+  "Cooking": 99,
+  "Woodcutting": 99,
+  "Fletching": 99,
+  "Fishing": 99,
+  "Firemaking": 99,
+  "Crafting": 99,
+  "Smithing": 99,
+  "Mining": 99,
+  "Herblore": 99,
+  "Agility": 99,
+  "Thieving": 99,
+  "Slayer": 99,
+  "Farming": 99,
+  "Runecraft": 99,
+  "Hunter": 99,
+  "Construction": 99,
+  "Sailing": 99
+ },
+ "music_tracks": {},
+ "combat_achievements": [],
+ "league_tasks": []
+}

@@ -2,6 +2,7 @@
 //! a power-user tool; everything it shows comes from the shared crates.
 
 mod ai;
+mod money;
 
 use std::path::Path;
 
@@ -43,6 +44,28 @@ enum Command {
         #[arg(long)]
         refresh: bool,
     },
+    /// Money makers you can do right now, ranked by GP per hour at live prices.
+    Money {
+        /// RuneScape name. Defaults to the one in your config.
+        name: Option<String>,
+        /// Low-effort methods only.
+        #[arg(long)]
+        afk: bool,
+        /// Only methods earning at least this many GP per hour.
+        #[arg(long)]
+        min: Option<i64>,
+        /// Show every method, not just the top ones.
+        #[arg(long)]
+        all: bool,
+        /// Ignore the cache and fetch fresh stats and prices.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Manage the local game-data snapshot.
+    Data {
+        #[command(subcommand)]
+        action: DataAction,
+    },
     /// Find local model servers (Ollama, LM Studio, llama.cpp).
     Models {
         /// Also probe this OpenAI-compatible base URL.
@@ -74,12 +97,23 @@ enum ConfigAction {
     Path,
     /// Set your RuneScape name.
     Player { name: String },
+    /// Say whether your account has membership (yes or no).
+    Members {
+        #[arg(action = clap::ArgAction::Set, value_parser = clap::builder::BoolishValueParser::new())]
+        members: bool,
+    },
     /// Set the model server and, optionally, the model.
     Model {
         /// OpenAI-compatible base URL, e.g. http://localhost:11434/v1
         endpoint: String,
         model: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum DataAction {
+    /// Download the wiki's money-making guides so `osrs money` can rank them too.
+    Update,
 }
 
 #[derive(Subcommand)]
@@ -107,7 +141,8 @@ enum CacheAction {
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "error".into()),
         )
         .with_writer(std::io::stderr)
         .init();
@@ -128,6 +163,27 @@ async fn main() -> Result<()> {
             player(&hub(&config)?, &name, refresh, activities).await
         }
         Command::Price { query, refresh } => price(&hub(&config)?, &query.join(" "), refresh).await,
+        Command::Money {
+            name,
+            afk,
+            min,
+            all,
+            refresh,
+        } => {
+            let name = name
+                .or_else(|| config.player.name.clone())
+                .context("no player name given; pass one or run `osrs config player <name>`")?;
+            let args = money::Args {
+                afk,
+                min,
+                all,
+                refresh,
+            };
+            money::money(&hub(&config)?, &name, config.player.is_member(), args).await
+        }
+        Command::Data {
+            action: DataAction::Update,
+        } => money::data_update(&hub(&config)?).await,
         Command::Models { endpoint } => models(&config, endpoint).await,
         Command::Ai { action } => match action {
             AiAction::Hardware => ai::hardware_report(&config).await,
@@ -149,6 +205,14 @@ async fn main() -> Result<()> {
                 let name = osrs_data::hiscores::normalize_name(&name)?;
                 println!("Player set to {name}");
                 config.player.name = Some(name);
+                save(&config, &config_path)
+            }
+            ConfigAction::Members { members } => {
+                config.player.members = Some(members);
+                println!(
+                    "Membership set to {}",
+                    if members { "yes" } else { "no (free-to-play)" }
+                );
                 save(&config, &config_path)
             }
             ConfigAction::Model { endpoint, model } => {

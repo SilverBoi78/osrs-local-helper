@@ -1,0 +1,39 @@
+# Charging air orbs
+# Numbers checked against the linked OSRS Wiki guide on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see data/money/README.md.
+
+name = "Charging air orbs"
+wiki = "https://oldschool.runescape.wiki/w/Money_making_guide/Charging_air_orbs"
+category = "Skilling"
+members = true
+intensity = "moderate"
+actions_per_hour = 21
+action = "runs"
+
+requires = [
+  { skill = "Magic", level = 66 },
+]
+
+[[input]]
+item = "Unpowered orb"
+per_action = 25
+
+[[input]]
+item = "Cosmic rune"
+per_action = 75
+
+[[input]]
+item = "Energy potion(4)"
+per_action = 1.5
+
+[[input]]
+item = "Amulet of glory(6)"
+per_action = 0.166667
+
+[[output]]
+item = "Air orb"
+per_action = 25
+
+[[output]]
+item = "Amulet of glory"
+per_action = 0.166667
