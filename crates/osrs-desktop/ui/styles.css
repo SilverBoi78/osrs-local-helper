@@ -872,6 +872,14 @@ details.advanced > div { margin-top: 14px; }
 .goal-label svg { width: 15px; height: 15px; }
 .goal-bar { height: 6px; border-radius: 999px; background: var(--bg-raised); overflow: hidden; margin: 8px 0 4px; }
 .goal-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.goal-row.done .goal-label { color: var(--text-muted); font-weight: 500; }
+.goal-label .badge { font-weight: 600; }
+.goal-tick { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; flex: none; }
+.goal-next { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--text); }
+.goal-next svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--accent); }
+.goal-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.boss-is-goal { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+.boss-is-goal svg { width: 14px; height: 14px; }
 .goal-add { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .goal-add .input:not(.plan-target) { width: 220px; height: 38px; }
 .goal-add .input.plan-target { height: 38px; }

@@ -950,6 +950,11 @@ pub fn goal_add(state: State<'_, AppState>, goal: osrs_engine::goals::Goal) -> C
 }
 
 #[tauri::command]
+pub fn goal_set_done(state: State<'_, AppState>, id: i64, done: bool) -> CmdResult<()> {
+    osrs_tools::journal::set_goal_done(&state.hub, id, done).map_err(|e| message(&e))
+}
+
+#[tauri::command]
 pub fn goal_remove(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     osrs_tools::journal::remove_goal(&state.hub, id).map_err(|e| message(&e))
 }

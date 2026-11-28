@@ -120,12 +120,14 @@ fn parse_goal(words: &[String]) -> Result<Goal> {
         },
         "quest" => Goal::Quest {
             quest: words[1..].join(" "),
+            done: false,
         },
         _ if lower == "fire cape" => Goal::Boss {
             boss: "TzTok-Jad".into(),
         },
         _ if lower == "barrows gloves" => Goal::Quest {
             quest: "Recipe for Disaster".into(),
+            done: false,
         },
         _ => match first.parse::<u32>() {
             Ok(level) => Goal::Level {
@@ -134,7 +136,7 @@ fn parse_goal(words: &[String]) -> Result<Goal> {
                     .to_string(),
                 level,
             },
-            Err(_) => Goal::Custom { text },
+            Err(_) => Goal::Custom { text, done: false },
         },
     })
 }
@@ -156,6 +158,22 @@ pub async fn goals(
             println!("Added: {}", goal.label());
             return Ok(());
         }
+        Some((cmd, words)) if cmd == "done" || cmd == "undo" => {
+            let id: i64 = words
+                .first()
+                .and_then(|w| w.parse().ok())
+                .context("give the goal's number")?;
+            journal::set_goal_done(hub, id, cmd == "done")?;
+            println!(
+                "Goal {id} {}",
+                if cmd == "done" {
+                    "ticked off"
+                } else {
+                    "unticked"
+                }
+            );
+            return Ok(());
+        }
         Some((cmd, words)) if cmd == "remove" => {
             let id: i64 = words
                 .first()
@@ -165,7 +183,7 @@ pub async fn goals(
             println!("Removed goal {id}");
             return Ok(());
         }
-        Some((cmd, _)) => bail!("unknown goals action \"{cmd}\" (add or remove)"),
+        Some((cmd, _)) => bail!("unknown goals action \"{cmd}\" (add, done, undo or remove)"),
         None => {}
     }
     let list = journal::goal_progress(
@@ -193,6 +211,9 @@ pub async fn goals(
             .map(|f| format!("{:>3.0}%", f * 100.0))
             .unwrap_or_else(|| "    ".into());
         println!("  {:>2}. [{mark}] {pct}  {}  {}", g.id, p.label, p.detail);
+        if let Some(next) = &p.next {
+            println!("              Next: {next}");
+        }
     }
     Ok(())
 }

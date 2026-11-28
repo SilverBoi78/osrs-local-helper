@@ -32,6 +32,20 @@ pub fn add_goal(hub: &Hub, goal: &Goal) -> Result<i64> {
     hub.store().add_goal(&serde_json::to_string(goal)?, now())
 }
 
+/// Tick a quest or custom goal off by hand (or untick it).
+pub fn set_goal_done(hub: &Hub, id: i64, done: bool) -> Result<()> {
+    let (_, mut goal) = goals(hub)?
+        .into_iter()
+        .find(|(i, _)| *i == id)
+        .ok_or_else(|| StoreError::Invalid(format!("no goal {id}")))?;
+    if !goal.set_done(done) {
+        return Err(StoreError::Invalid(
+            "only quest and custom goals are ticked off by hand".into(),
+        ));
+    }
+    hub.store().update_goal(id, &serde_json::to_string(&goal)?)
+}
+
 pub fn remove_goal(hub: &Hub, id: i64) -> Result<()> {
     hub.store().remove_goal(id)
 }

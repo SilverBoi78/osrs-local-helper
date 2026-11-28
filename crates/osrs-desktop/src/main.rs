@@ -95,6 +95,7 @@ fn main() {
             commands::set_level,
             commands::goals_list,
             commands::goal_add,
+            commands::goal_set_done,
             commands::goal_remove,
             commands::progress,
             commands::notes_list,

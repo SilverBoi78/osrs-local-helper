@@ -162,6 +162,14 @@ impl Store {
         Ok(conn.last_insert_rowid())
     }
 
+    pub fn update_goal(&self, id: i64, data: &str) -> Result<()> {
+        self.conn().execute(
+            "UPDATE goals SET data = ?2 WHERE id = ?1",
+            params![id, data],
+        )?;
+        Ok(())
+    }
+
     pub fn remove_goal(&self, id: i64) -> Result<()> {
         self.conn()
             .execute("DELETE FROM goals WHERE id = ?1", [id])?;

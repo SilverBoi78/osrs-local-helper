@@ -34,6 +34,7 @@ export const api = {
   setLevel: (skill, level) => invoke("set_level", { skill, level }),
   goalsList: () => invoke("goals_list"),
   goalAdd: (goal) => invoke("goal_add", { goal }),
+  goalSetDone: (id, done) => invoke("goal_set_done", { id, done }),
   goalRemove: (id) => invoke("goal_remove", { id }),
   progress: (days = 7) => invoke("progress", { days }),
   notesList: () => invoke("notes_list"),

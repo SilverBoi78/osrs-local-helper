@@ -123,7 +123,7 @@ enum Command {
         #[arg(long)]
         style: Option<String>,
     },
-    /// Your goals and their progress; `osrs goals add 99 woodcutting`, `osrs goals remove 2`.
+    /// Your goals and their progress; `osrs goals add 99 woodcutting`, `osrs goals done 3`, `osrs goals remove 2`.
     Goals {
         action: Option<String>,
         rest: Vec<String>,

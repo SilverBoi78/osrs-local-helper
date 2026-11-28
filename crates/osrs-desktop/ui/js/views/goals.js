@@ -1,5 +1,6 @@
-// Goals: what you're working toward, how it's going, and which bosses
-// you're ready for. Progress and verdicts come from the engine.
+// Goals: what you're working toward, the next step for each, and which
+// bosses you're ready for. Progress, next steps and verdicts come from the
+// engine; this screen only adds time estimates from the planner.
 
 import { api } from "../api.js";
 import { fmt, h, icon } from "../dom.js";
@@ -23,6 +24,11 @@ const VERDICT = { ready: ["Ready", "good"], almost: ["Almost", "warn"], "not-yet
 export function goals(ctx) {
   ctx.goalsState ??= { open: null };
   const state = ctx.goalsState;
+  let goalList = null;
+  let bossList = null;
+  let weekGains = null;
+  // Planner hours per "Skill|level", filled in as they arrive.
+  const eta = new Map();
   const week = h("div", { class: "card week" }, h("div", { class: "skeleton", style: { height: "60px" } }));
   const goalCard = h("div", { class: "card" });
   const bossBox = h("div", { class: "boss-grid" }, h("div", { class: "skeleton", style: { height: "200px" } }));
@@ -30,7 +36,7 @@ export function goals(ctx) {
   const page = h(
     "div",
     { class: "page" },
-    h("div", { class: "page-head" }, h("h1", {}, "Goals"), h("p", {}, "What you're working toward. Plan, Gear and Money lean toward these.")),
+    h("div", { class: "page-head" }, h("h1", {}, "Goals"), h("p", {}, "What you're working toward, and the next step for each. Plan, Gear and Train and earn start from your goals.")),
     week,
     goalCard,
     h("h2", { class: "section-title", style: { marginTop: "28px" } }, "Boss readiness"),
@@ -46,6 +52,8 @@ export function goals(ctx) {
     try {
       const p = await api.progress(7);
       const g = p.gains;
+      weekGains = g;
+      if (goalList) drawGoals();
       if (!g || !g.total) {
         week.replaceChildren(
           h("div", { class: "stat-label" }, "This week"),
@@ -69,33 +77,122 @@ export function goals(ctx) {
   }
 
   async function loadGoals() {
-    let list = [];
     try {
-      list = await api.goalsList();
-      ctx.goals = list;
+      goalList = await api.goalsList();
+      ctx.goals = goalList;
     } catch (err) {
       goalCard.replaceChildren(h("p", { class: "error-text" }, String(err)));
       return;
     }
-    const rows = list.map((g) =>
-      h(
-        "div",
-        { class: "goal-row" },
-        h(
-          "div",
-          { class: "grow" },
-          h("div", { class: "goal-label" }, g.done === true ? icon(icons.check, "good") : null, g.label),
-          g.fraction != null && h("div", { class: "goal-bar" }, h("span", { style: { width: `${Math.round(g.fraction * 100)}%` } })),
-          g.detail && h("div", { class: "hint" }, g.detail),
-        ),
-        h("button", { class: "btn ghost icon", title: "Remove goal", onclick: async () => (await api.goalRemove(g.id), loadGoals()) }, icon(icons.cross)),
-      ),
-    );
+    drawGoals();
+    loadEtas();
+    // The boss cards show which bosses are already goals.
+    if (bossList) drawBosses();
+  }
+
+  // Hours with the fastest plan, for goals with a skill to train.
+  async function loadEtas() {
+    for (const g of goalList) {
+      const t = g.train;
+      const key = t && `${t.skill}|${t.level}`;
+      if (!t || eta.has(key)) continue;
+      eta.set(key, null);
+      try {
+        const view = await api.trainingPlan(t.skill, t.level);
+        const f = view?.methods ? view.fastest : null;
+        if (f && f.hours > 0 && !f.incomplete) {
+          eta.set(key, f.hours);
+          drawGoals();
+        }
+      } catch {
+        // No estimate; the row still has its next step.
+      }
+    }
+  }
+
+  const refreshGoals = async (p) => (await p, loadGoals());
+
+  function drawGoals() {
+    // Open goals first, finished ones after.
+    const sorted = [...goalList].sort((a, b) => (a.done === true) - (b.done === true));
     goalCard.replaceChildren(
       h("h2", {}, "Your goals"),
-      rows.length ? h("div", { class: "goal-list" }, rows) : h("p", { class: "hint" }, "No goals yet. Pick one below, or add your own."),
+      sorted.length ? h("div", { class: "goal-list" }, sorted.map(goalRow)) : h("p", { class: "hint" }, "No goals yet. Pick one below, or add your own."),
       addForm(),
     );
+  }
+
+  function goalRow(g) {
+    const done = g.done === true;
+    const mark = g.manual
+      ? h("input", {
+          type: "checkbox",
+          class: "goal-tick",
+          checked: done,
+          title: done ? "Untick" : "Tick it off",
+          "aria-label": `${g.label} done`,
+          onchange: (e) => refreshGoals(api.goalSetDone(g.id, e.target.checked)),
+        })
+      : done
+        ? icon(icons.check, "good")
+        : null;
+    const verdict = !done && g.boss ? VERDICT[g.boss.verdict] : null;
+    return h(
+      "div",
+      { class: `goal-row ${done ? "done" : ""}` },
+      h(
+        "div",
+        { class: "grow" },
+        h("div", { class: "goal-label" }, mark, h("span", {}, g.label), verdict && h("span", { class: `badge ${verdict[1]}` }, verdict[0])),
+        g.fraction != null && !done && h("div", { class: "goal-bar" }, h("span", { style: { width: `${Math.round(g.fraction * 100)}%` } })),
+        detailLine(g),
+        !done && nextLine(g),
+      ),
+      h("div", { class: "goal-actions" }, done ? null : goalActions(g), h("button", { class: "btn ghost icon", title: "Remove goal", "aria-label": `Remove ${g.label}`, onclick: () => refreshGoals(api.goalRemove(g.id)) }, icon(icons.cross))),
+    );
+  }
+
+  function detailLine(g) {
+    const parts = [g.detail];
+    // This week's XP in the goal's skill, when there's history.
+    if (g.goal.kind === "level" && g.done !== true) {
+      const gained = weekGains?.skills?.find(([s]) => s === g.goal.skill)?.[1];
+      if (gained) parts.push(`+${fmt.compact(gained)} this week`);
+    }
+    const text = parts.filter(Boolean).join(" · ");
+    return text ? h("div", { class: "hint" }, text) : null;
+  }
+
+  function nextLine(g) {
+    const hours = g.train ? eta.get(`${g.train.skill}|${g.train.level}`) : null;
+    const time = hours ? `${g.train.skill} to ${g.train.level}: about ${hoursText(hours)} with the fastest plan.` : null;
+    const text = [g.next, time].filter(Boolean).join(" ");
+    return text ? h("div", { class: "goal-next" }, icon(icons.arrow), h("span", {}, text)) : null;
+  }
+
+  function goalActions(g) {
+    return [
+      g.train &&
+        h(
+          "button",
+          {
+            class: "btn ghost",
+            title: `Plan ${g.train.skill} to ${g.train.level}`,
+            onclick: () => {
+              ctx.plan = { skill: g.train.skill, target: g.train.level };
+              ctx.navigate("plan");
+            },
+          },
+          "Plan",
+        ),
+      g.boss?.monster && h("button", { class: "btn ghost", onclick: () => openGear(g.boss.monster) }, "Gear"),
+      g.wiki && h("button", { class: "btn ghost", title: "Open the wiki guide", onclick: () => api.openUrl(g.wiki) }, "Guide", icon(icons.external)),
+    ];
+  }
+
+  function openGear(monster) {
+    (ctx.gear ??= { onTask: false, budget: 10_000_000, editing: null, style: null }).monster = monster;
+    ctx.navigate("gear");
   }
 
   function addForm() {
@@ -114,7 +211,7 @@ export function goals(ctx) {
       const parts = [
         k === "level" ? h("select", { class: "select train-skill", name: "skill" }, GOAL_SKILLS.map((s) => h("option", { value: s }, s))) : null,
         k === "level" || k === "base" ? h("input", { class: "input plan-target", type: "number", min: 2, max: 99, value: k === "base" ? 70 : 99, name: "level" }) : null,
-        k === "boss" ? h("input", { class: "input", name: "boss", placeholder: "e.g. Zulrah" }) : null,
+        k === "boss" ? h("input", { class: "input", name: "boss", placeholder: "e.g. Zulrah", list: "goal-bosses", autocomplete: "off" }) : null,
         k === "quest" ? h("input", { class: "input", name: "quest", placeholder: "e.g. Desert Treasure II" }) : null,
         k === "custom" ? h("input", { class: "input", name: "text", placeholder: "e.g. Get a dragon pickaxe" }) : null,
       ];
@@ -133,24 +230,30 @@ export function goals(ctx) {
         : k === "quest" ? { kind: "quest", quest: get("quest") }
         : { kind: "custom", text: get("text") };
       if (Object.values(goal).some((v) => v === "" || v == null || Number.isNaN(v))) return;
-      await api.goalAdd(goal);
-      loadGoals();
+      await refreshGoals(api.goalAdd(goal));
     });
     return h(
       "div",
       { class: "goal-add" },
-      h("div", { class: "quick" }, h("span", { class: "hint" }, "Quick add"), PRESETS.map(([label, goal]) => h("button", { class: "chip", onclick: async () => (await api.goalAdd(goal), loadGoals()) }, label))),
+      h("div", { class: "quick" }, h("span", { class: "hint" }, "Quick add"), PRESETS.map(([label, goal]) => h("button", { class: "chip", onclick: () => refreshGoals(api.goalAdd(goal)) }, label))),
       h("div", { class: "row", style: { flexWrap: "wrap", marginTop: "12px" } }, kind, fields, add),
+      h("datalist", { id: "goal-bosses" }, ["TzTok-Jad", ...(bossList ?? []).map((v) => v.readiness.boss.name)].map((n) => h("option", { value: n }))),
     );
   }
 
   async function loadBosses() {
     try {
-      const list = await api.bossesReadiness();
-      bossBox.replaceChildren(...list.map(bossCard));
+      bossList = await api.bossesReadiness();
+      drawBosses();
+      // The boss box in the add form suggests these names.
+      if (goalList) drawGoals();
     } catch (err) {
       bossBox.replaceChildren(h("p", { class: "error-text" }, String(err)));
     }
+  }
+
+  function drawBosses() {
+    bossBox.replaceChildren(...bossList.map(bossCard));
   }
 
   function bossCard(v) {
@@ -177,6 +280,10 @@ export function goals(ctx) {
       isOpen && bossDetails(v),
     );
     return card;
+  }
+
+  function isGoal(bossId) {
+    return (goalList ?? []).some((g) => g.boss?.id === bossId);
   }
 
   function gapText(g) {
@@ -207,10 +314,17 @@ export function goals(ctx) {
       h(
         "div",
         { class: "row", style: { justifyContent: "flex-end", marginTop: "10px" } },
-        h("button", { class: "btn ghost", onclick: async () => (await api.goalAdd({ kind: "boss", boss: r.boss.name }), loadGoals()) }, "Set as goal"),
-        r.boss.monster && h("button", { class: "btn ghost", onclick: () => ((ctx.gear ??= { onTask: false, budget: 10_000_000, editing: null, style: null }).monster = r.boss.monster, ctx.navigate("gear")) }, "Gear for it"),
+        isGoal(r.boss.id)
+          ? h("span", { class: "hint boss-is-goal" }, icon(icons.check, "good"), "In your goals")
+          : h("button", { class: "btn ghost", onclick: () => refreshGoals(api.goalAdd({ kind: "boss", boss: r.boss.name })) }, "Set as goal"),
+        r.boss.monster && h("button", { class: "btn ghost", onclick: () => openGear(r.boss.monster) }, "Gear for it"),
         h("button", { class: "btn", onclick: () => api.openUrl(r.boss.wiki) }, "Guide", icon(icons.external)),
       ),
     );
   }
+}
+
+function hoursText(h) {
+  if (h < 1) return `${Math.max(5, Math.round((h * 60) / 5) * 5)} min`;
+  return h < 10 ? `${Math.round(h * 2) / 2} h` : `${Math.round(h)} h`;
 }

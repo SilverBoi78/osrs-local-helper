@@ -182,13 +182,19 @@ export async function mock(cmd, args = {}) {
     }
     case "training_plan":
       return samplePlan(args);
-    case "goals_list":
+    case "goals_list": {
+      const W = "https://oldschool.runescape.wiki/w/";
+      const base = { next: null, train: null, boss: null, wiki: null, manual: false };
       return [
-        { id: 1, goal: { kind: "level", skill: "Fishing", level: 80 }, label: "80 Fishing", done: false, fraction: 0.62, detail: "Level 76 · 712,330 XP to go" },
-        { id: 2, goal: { kind: "boss", boss: "TzTok-Jad" }, label: "Fire cape (TzTok-Jad)", done: false, fraction: null, detail: "No kills on the hiscores yet" },
-        { id: 3, goal: { kind: "quest", quest: "Recipe for Disaster" }, label: "Barrows gloves (Recipe for Disaster)", done: null, fraction: null, detail: "Turn on WikiSync so the app can see your quests" },
+        { ...base, id: 1, goal: { kind: "level", skill: "Fishing", level: 80 }, label: "80 Fishing", done: false, fraction: 0.62, detail: "Level 76 · 712,330 XP to go", train: { skill: "Fishing", level: 80 } },
+        { ...base, id: 4, goal: { kind: "boss", boss: "Vorkath" }, label: "Kill Vorkath", done: false, fraction: null, detail: "No kills on the hiscores yet", next: "Still needed: Dragon Slayer II.", train: { skill: "Ranged", level: 85 }, boss: { id: "vorkath", name: "Vorkath", monster: "Vorkath", verdict: "not-yet" }, wiki: `${W}Vorkath/Strategies` },
+        { ...base, id: 2, goal: { kind: "boss", boss: "TzTok-Jad" }, label: "Fire cape (TzTok-Jad)", done: false, fraction: null, detail: "No kills on the hiscores yet", next: "Read the guide before you go.", wiki: `${W}TzHaar_Fight_Cave/Strategies` },
+        { ...base, id: 3, goal: { kind: "quest", quest: "Recipe for Disaster" }, label: "Barrows gloves (Recipe for Disaster)", done: false, fraction: null, detail: "Turn on WikiSync in RuneLite and the app checks it for you", wiki: `${W}Recipe_for_Disaster`, manual: true },
+        { ...base, id: 5, goal: { kind: "custom", text: "Get a dragon pickaxe", done: true }, label: "Get a dragon pickaxe", done: true, fraction: null, detail: "", manual: true },
       ];
+    }
     case "goal_add":
+    case "goal_set_done":
     case "goal_remove":
     case "note_add":
     case "note_approve":
