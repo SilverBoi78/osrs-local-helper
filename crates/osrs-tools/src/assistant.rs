@@ -487,14 +487,32 @@ impl Assistant<'_> {
             None => out.insert("instant_sell_price".into(), "unknown".into()),
         };
         if let (Some(buy), Some(sell)) = (buy, sell) {
-            // A flip buys at the low price and sells at the high one.
+            // A flip buys with an offer at the instant-sell price and sells
+            // with an offer at the instant-buy price.
             out.insert(
                 "flip_margin_after_tax".into(),
                 GeTax::default().margin(sell, buy).into(),
             );
+            out.insert(
+                "flip_margin_means".into(),
+                format!("buy with an offer at {sell}, sell with an offer at {buy}, minus GE tax")
+                    .into(),
+            );
         }
         if let Some(hour) = view.hour {
             out.insert("traded_last_hour".into(), hour.total_volume().into());
+            if let Some(v) = hour.avg_high_price {
+                out.insert(
+                    "average_instant_buy_last_hour".into(),
+                    (v.round() as i64).into(),
+                );
+            }
+            if let Some(v) = hour.avg_low_price {
+                out.insert(
+                    "average_instant_sell_last_hour".into(),
+                    (v.round() as i64).into(),
+                );
+            }
         }
         if let Some(limit) = item.limit {
             out.insert("buy_limit_per_4_hours".into(), limit.into());
@@ -742,7 +760,10 @@ impl Assistant<'_> {
         }
         out.insert(
             "how_to_read".into(),
-            "result says whether each option makes or costs money overall. Materials are bought and products \
+            "result says whether each option makes or costs money overall. profit_each and the per-hour \
+             numbers assume buying and selling instantly (cautious prices: the worse of the last trade and the \
+             last hour's average). profit_each_with_offers is what patient GE offers at the offer prices would \
+             make instead, if they fill. Materials are bought and products \
              sold on the GE after tax. Per-hour figures are estimates including bank trips, capped by GE \
              buy limits and how much sells. Recipes don't list quest requirements."
                 .into(),
@@ -853,29 +874,41 @@ fn training_json(o: &osrs_engine::training::TrainingOption, locked: bool) -> Val
         m.insert("per_hour_limited_by".into(), why.clone().into());
     }
     if !locked {
-        let materials: Vec<String> = o
+        let materials: Vec<Value> = o
             .materials
             .iter()
             .map(|p| {
-                format!(
-                    "{} x {} at {} each",
-                    round1(p.quantity),
-                    p.item,
-                    p.price.round()
-                )
+                let mut b = Map::new();
+                b.insert("item".into(), p.item.clone().into());
+                b.insert("quantity_each_time".into(), round1(p.quantity).into());
+                b.insert("instant_buy_price".into(), (p.price.round() as i64).into());
+                if let Some(offer) = p.offer_price {
+                    b.insert("buy_offer_price".into(), (offer.round() as i64).into());
+                }
+                if let Some(limit) = p.buy_limit {
+                    b.insert("buy_limit_per_4_hours".into(), limit.into());
+                }
+                Value::Object(b)
             })
             .collect();
-        m.insert("buy".into(), json!(materials));
-        m.insert(
-            "sell".into(),
-            format!(
-                "{} x {} at {} each",
-                round1(o.product.quantity),
-                o.product.item,
-                o.product.price.round()
-            )
-            .into(),
+        m.insert("buy".into(), Value::Array(materials));
+        let mut sell = Map::new();
+        sell.insert("item".into(), o.product.item.clone().into());
+        sell.insert(
+            "quantity_each_time".into(),
+            round1(o.product.quantity).into(),
         );
+        sell.insert(
+            "instant_sell_price".into(),
+            (o.product.price.round() as i64).into(),
+        );
+        if let Some(offer) = o.product.offer_price {
+            sell.insert("sell_offer_price".into(), (offer.round() as i64).into());
+        }
+        m.insert("sell".into(), Value::Object(sell));
+        if let Some(p) = o.offer_profit_per_action {
+            m.insert("profit_each_with_offers".into(), (p.round() as i64).into());
+        }
         m.insert(
             "product_traded_last_hour".into(),
             o.product_traded_last_hour.into(),
@@ -1016,6 +1049,7 @@ pub fn system_prompt(summary: &str) -> String {
          - If a tool says a requirement is unknown, say it's unknown. Never assume it's met.\n\
          - When you recommend something, include its wiki link from the tool result.\n\
          - If a follow-up needs data you don't have above, call a tool instead of guessing.\n\
+         - When the user asks how to do a method or whether to go for it, give concrete steps from the tool result: what to buy and how many (mind the buy limit), the instant price versus a cheaper buy offer, the tools or facility needed, and what to sell for. Say that prices move, and to check the Prices screen before buying a lot.\n\
          - Think it through like an experienced player. For training while making money, use training_methods (leave skill out to search every skill rather than asking which one); if nothing fits, call it again allowing a small loss or with goal xp, and weigh the trade-offs (GP per hour vs XP per hour, market warnings, what it needs) before recommending.\n\
          - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\
          - Only normal accounts are supported, not ironman modes."

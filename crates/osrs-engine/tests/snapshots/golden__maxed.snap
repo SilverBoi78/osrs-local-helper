@@ -3,42 +3,42 @@ source: crates/osrs-engine/tests/golden.rs
 expression: report(&account)
 ---
 AVAILABLE (37)
-     3,076,232 gp/h  Crafting blood runes [High] - you have 77 Runecraft
-     2,753,784 gp/h  Crafting wrath runes [High] - you have 95 Runecraft, Dragon Slayer II
-     2,539,557 gp/h  Killing Vorkath using Bandos godsword and toxic blowpipe [High] - you have Dragon Slayer II, 90 Ranged
-     2,268,353 gp/h  Crafting astral runes [High] - you have 85 Runecraft, Lunar Diplomacy
+     3,073,413 gp/h  Crafting blood runes [High] - you have 77 Runecraft
+     2,703,888 gp/h  Crafting wrath runes [High] - you have 95 Runecraft, Dragon Slayer II
+     2,519,467 gp/h  Killing Vorkath using Bandos godsword and toxic blowpipe [High] - you have Dragon Slayer II, 90 Ranged
+     2,260,828 gp/h  Crafting astral runes [High] - you have 85 Runecraft, Lunar Diplomacy
      1,548,364 gp/h  Smithing adamantite bars at the Blast Furnace [High] - you have 70 Smithing, The Giant Dwarf (started) ⚠ 2
-     1,505,663 gp/h  Killing Zulrah [High] - you have Regicide (started), 80 Ranged, 70 Defence +1 more
+     1,497,665 gp/h  Killing Zulrah [High] - you have Regicide (started), 80 Ranged, 70 Defence +1 more
      1,161,751 gp/h  Smelting steel bars at the Blast Furnace [High] - you have 30 Smithing, The Giant Dwarf (started) ⚠ 2
-     1,039,201 gp/h  Tanning red dragonhide [Low] - no requirements ⚠ 1
-       895,232 gp/h  Killing green dragons [Moderate] - you have combat level 80
-       755,338 gp/h  Crafting nature runes through the Abyss [High] - you have 44 Runecraft, Enter the Abyss
+       892,375 gp/h  Killing green dragons [Moderate] - you have combat level 80
+       887,091 gp/h  Tanning red dragonhide [Low] - no requirements ⚠ 1
        747,686 gp/h  Tanning green dragonhide [Low] - no requirements ⚠ 1
-       730,011 gp/h  Tanning black dragonhide [Low] - no requirements ⚠ 1
-       670,406 gp/h  Tanning blue dragonhide [Low] - no requirements ⚠ 1
-       667,996 gp/h  Collecting snape grass [Low] - you have Lunar Diplomacy, 72 Magic
-       654,714 gp/h  Mining runite ore [Low] - you have 85 Mining
-       597,616 gp/h  Barrows [High] - you have Priest in Peril, 43 Prayer, 50 Magic
-       584,008 gp/h  Killing blue dragons [Moderate] - you have combat level 90
-       554,184 gp/h  Stringing yew longbows [Moderate] - you have 70 Fletching
-       550,850 gp/h  Cleaning grimy toadflax [High] - you have 30 Herblore, Druidic Ritual ⚠ 1
-       336,067 gp/h  Casting Plank Make [Low] - you have 86 Magic, Dream Mentor
-       331,994 gp/h  Cooking raw sharks [Low] - you have 80 Cooking
+       746,698 gp/h  Crafting nature runes through the Abyss [High] - you have 44 Runecraft, Enter the Abyss
+       667,990 gp/h  Collecting snape grass [Low] - you have Lunar Diplomacy, 72 Magic
+       663,021 gp/h  Tanning black dragonhide [Low] - no requirements ⚠ 1
+       659,521 gp/h  Tanning blue dragonhide [Low] - no requirements ⚠ 1
+       653,185 gp/h  Mining runite ore [Low] - you have 85 Mining
+       592,644 gp/h  Barrows [High] - you have Priest in Peril, 43 Prayer, 50 Magic
+       582,468 gp/h  Killing blue dragons [Moderate] - you have combat level 90
+       547,200 gp/h  Stringing yew longbows [Moderate] - you have 70 Fletching
+       388,700 gp/h  Cleaning grimy toadflax [High] - you have 30 Herblore, Druidic Ritual ⚠ 1
+       334,080 gp/h  Casting Plank Make [Low] - you have 86 Magic, Dream Mentor
        327,346 gp/h  Cutting yew logs [Low] - you have 60 Woodcutting
-       313,850 gp/h  Cleaning grimy ranarr weed [High] - you have 25 Herblore, Druidic Ritual ⚠ 1
-       312,227 gp/h  Charging air orbs [Moderate] - you have 66 Magic
-       296,328 gp/h  Stringing magic longbows [Moderate] - you have 85 Fletching
+       321,100 gp/h  Cooking raw sharks [Low] - you have 80 Cooking
+       310,816 gp/h  Charging air orbs [Moderate] - you have 66 Magic
+       271,200 gp/h  Stringing magic longbows [Moderate] - you have 85 Fletching
        243,716 gp/h  Mining amethyst [Low] - you have 92 Mining
        222,570 gp/h  Smithing steel cannonballs [Low] - you have 35 Smithing, Dwarf Cannon
-       188,900 gp/h  Cleaning grimy snapdragon [High] - you have 59 Herblore, Druidic Ritual ⚠ 1
+       212,900 gp/h  Cleaning grimy ranarr weed [High] - you have 25 Herblore, Druidic Ritual ⚠ 1
        163,413 gp/h  Catching anglerfish [Low] - you have 82 Fishing
-       110,396 gp/h  Killing chaos druids [Low] - you have combat level 40
-        92,424 gp/h  Spinning flax [Moderate] - you have 76 Magic, Lunar Diplomacy ⚠ 1
+       139,600 gp/h  Cleaning grimy snapdragon [High] - you have 59 Herblore, Druidic Ritual ⚠ 1
+       110,225 gp/h  Killing chaos druids [Low] - you have combat level 40
+        90,000 gp/h  Spinning flax [Moderate] - you have 76 Magic, Lunar Diplomacy ⚠ 1
         79,501 gp/h  Catching sharks [Low] - you have 76 Fishing
-        64,329 gp/h  Killing hill giants [Moderate] - you have 30 Attack, 30 Strength, 30 Defence
+        63,945 gp/h  Killing hill giants [Moderate] - you have 30 Attack, 30 Strength, 30 Defence
         54,010 gp/h  Smelting steel bars [Low] - you have 30 Smithing
         40,281 gp/h  Killing cows and tanning cowhide [Low] - no requirements ⚠ 1
-        12,323 gp/h  Killing chickens [Low] - no requirements
+        11,897 gp/h  Killing chickens [Low] - no requirements
          8,500 gp/h  Picking potatoes [Low] - no requirements
 UNCONFIRMED (0)
 NEARLY (0)

@@ -175,8 +175,13 @@ pub struct Query {
 pub struct Priced {
     pub item: String,
     pub quantity: f64,
-    /// Price each (buy for materials, sell for the product).
+    /// Price each, instantly (instant buy for materials, instant sell for
+    /// the product).
     pub price: f64,
+    /// Price each with a patient GE offer, if known.
+    pub offer_price: Option<f64>,
+    /// GE buy limit per 4 hours.
+    pub buy_limit: Option<u32>,
 }
 
 /// One recipe, priced for this account.
@@ -195,6 +200,8 @@ pub struct TrainingOption {
     /// Product sold on the GE after tax, per action.
     pub revenue_per_action: f64,
     pub profit_per_action: f64,
+    /// Profit per action buying and selling with patient offers instead.
+    pub offer_profit_per_action: Option<f64>,
     /// Profit per XP: zero or more means the training pays for itself.
     pub gp_per_xp: f64,
     /// Estimated actions per hour, including bank trips and capped by what
@@ -292,6 +299,7 @@ fn price_option(
 ) -> Result<TrainingOption, Skip> {
     let mut materials = Vec::new();
     let mut cost = 0.0;
+    let mut offer_cost = Some(0.0);
     let mut warnings = Vec::new();
     let speed = actions_per_hour(recipe);
     let mut rate = speed;
@@ -319,10 +327,19 @@ fn price_option(
                 (limit as f64 / 4.0 / m.quantity).round()
             ));
         }
+        let item = prices.get(&m.item);
+        let offer = if m.item.eq_ignore_ascii_case("coins") {
+            Some(1.0)
+        } else {
+            item.and_then(|p| p.offer_buy)
+        };
+        offer_cost = offer_cost.zip(offer).map(|(c, o)| c + o * m.quantity);
         materials.push(Priced {
             item: m.item.clone(),
             quantity: m.quantity,
             price,
+            offer_price: offer,
+            buy_limit: item.and_then(|p| p.limit),
         });
     }
     let out = prices.get(&recipe.output.item).ok_or(Skip::NotTradeable)?;
@@ -351,6 +368,10 @@ fn price_option(
     let each_after_tax = sell - tax.tax_on(sell.round() as u64) as f64;
     let revenue = each_after_tax * recipe.output.quantity;
     let profit = revenue - cost;
+    let offer_profit = out
+        .offer_sell
+        .zip(offer_cost)
+        .map(|(o, c)| (o - tax.tax_on(o.round() as u64) as f64) * recipe.output.quantity - c);
     let also_needs = recipe
         .skills
         .iter()
@@ -368,10 +389,13 @@ fn price_option(
             item: recipe.output.item.clone(),
             quantity: recipe.output.quantity,
             price: sell,
+            offer_price: out.offer_sell,
+            buy_limit: out.limit,
         },
         cost_per_action: cost,
         revenue_per_action: revenue,
         profit_per_action: profit,
+        offer_profit_per_action: offer_profit,
         gp_per_xp: profit / xp,
         actions_per_hour: rate,
         limited_by,

@@ -242,6 +242,9 @@ pub struct PriceDetails {
     margin: Option<i64>,
     tax: Option<u64>,
     hour_volume: Option<u64>,
+    /// Last hour's average instant-buy and instant-sell prices.
+    hour_avg_buy: Option<f64>,
+    hour_avg_sell: Option<f64>,
     buy_limit: Option<u32>,
     high_alch: Option<u64>,
     fetched_at: i64,
@@ -275,6 +278,8 @@ pub async fn item_price(
         margin: buy.zip(sell).map(|(b, s)| tax.margin(s, b)),
         tax: buy.map(|b| tax.tax_on(b)),
         hour_volume: view.hour.map(|h| h.total_volume()),
+        hour_avg_buy: view.hour.and_then(|h| h.avg_high_price),
+        hour_avg_sell: view.hour.and_then(|h| h.avg_low_price),
         buy_limit: view.item.limit,
         high_alch: view.item.highalch,
         fetched_at: view.latest_fetched_at,

@@ -92,7 +92,7 @@ export async function mock(cmd, args = {}) {
       return {
         ...item, examine: "A weapon from the Abyss.", wikiUrl: "https://oldschool.runescape.wiki/",
         buy: 1_402_311, buyTime: now() - 60, sell: 1_381_000, sellTime: now() - 140,
-        margin: -6_735, tax: 28_046, hourVolume: 1_288, buyLimit: 70, highAlch: 72_000,
+        margin: -6_735, tax: 28_046, hourVolume: 1_288, hourAvgBuy: 1_399_870, hourAvgSell: 1_384_120, buyLimit: 70, highAlch: 72_000,
         fetchedAt: now() - 30, origin: "network",
       };
     }
@@ -174,9 +174,9 @@ async function mockChat({ text, onEvent }) {
 function sampleTraining({ skill, goal }) {
   const opt = (name, sk, level, gpPerXp, gpHr, xpHr, extra = {}) => ({
     name, wiki: "https://oldschool.runescape.wiki/", skill: sk, level, xpPerAction: 75,
-    materials: [{ item: "Yew longbow (u)", quantity: 1, price: 171 }, { item: "Bow string", quantity: 1, price: 120 }],
-    product: { item: name, quantity: 1, price: 530 },
-    costPerAction: 291, revenuePerAction: 520, profitPerAction: gpPerXp * 75, gpPerXp,
+    materials: [{ item: "Yew longbow (u)", quantity: 1, price: 171, offerPrice: 162, buyLimit: 18000 }, { item: "Bow string", quantity: 1, price: 120, offerPrice: 118, buyLimit: 18000 }],
+    product: { item: name, quantity: 1, price: 530, offerPrice: 548, buyLimit: 18000 },
+    costPerAction: 291, revenuePerAction: 520, profitPerAction: gpPerXp * 75, offerProfitPerAction: gpPerXp * 75 + 40, gpPerXp,
     actionsPerHour: xpHr / 75, limitedBy: null, xpPerHour: xpHr, gpPerHour: gpHr,
     productTradedLastHour: 65614, tools: [], facility: null, alsoNeeds: [], warnings: [], missing: null, ...extra,
   });

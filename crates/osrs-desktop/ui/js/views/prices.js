@@ -39,6 +39,10 @@ export function prices(ctx) {
     } else if (e.key === "Enter") {
       const hit = hits[Math.max(active, 0)];
       if (hit) choose(hit.id);
+    } else if (e.key === "Tab" && !list.hidden && hits.length) {
+      // Tab completes the highlighted suggestion and shows it.
+      e.preventDefault();
+      choose(hits[Math.max(active, 0)].id);
     } else if (e.key === "Escape") {
       closeList();
     }
@@ -114,6 +118,9 @@ export function prices(ctx) {
   }
 
   function choose(id) {
+    // Put the chosen item's full name in the box.
+    const hit = hits.find((x) => x.id === id);
+    if (hit) input.value = hit.name;
     closeList();
     hits = [];
     input.blur();
@@ -157,6 +164,7 @@ export function prices(ctx) {
         h("div", { class: "stat-note" }, note),
       );
     const marginCls = item.margin == null ? "" : item.margin > 0 ? "good" : "bad";
+    const avg = (v) => (v == null ? "" : `hour avg ${fmt.n(Math.round(v))}`);
 
     return h(
       "div",
@@ -185,9 +193,29 @@ export function prices(ctx) {
       h(
         "div",
         { class: "stats" },
-        box("Instant buy", fmt.gp(item.buy), item.buyTime ? `Traded ${ago(item.buyTime)}` : "No recent trade"),
-        box("Instant sell", fmt.gp(item.sell), item.sellTime ? `Traded ${ago(item.sellTime)}` : "No recent trade"),
-        box("Flip margin", fmt.signedGp(item.margin), item.tax != null ? `After ${fmt.gp(item.tax)} tax` : "", marginCls),
+        box(
+          "Instant buy",
+          fmt.gp(item.buy),
+          [item.buyTime ? `Last trade ${ago(item.buyTime)}` : "No recent trade", avg(item.hourAvgBuy)].filter(Boolean).join(" · "),
+        ),
+        box(
+          "Instant sell",
+          fmt.gp(item.sell),
+          [item.sellTime ? `Last trade ${ago(item.sellTime)}` : "No recent trade", avg(item.hourAvgSell)].filter(Boolean).join(" · "),
+        ),
+        h(
+          "div",
+          { title: "Flipping: place a buy offer at the instant-sell price, then a sell offer at the instant-buy price. You keep the gap minus GE tax, if both offers fill." },
+          h("div", { class: "stat-label" }, "Flip margin"),
+          h("div", { class: `stat-value num ${marginCls}` }, fmt.signedGp(item.margin)),
+          h(
+            "div",
+            { class: "stat-note" },
+            item.buy != null && item.sell != null
+              ? `Offer to buy at ${fmt.n(item.sell)}, sell at ${fmt.n(item.buy)}, after ${fmt.gp(item.tax)} tax`
+              : "",
+          ),
+        ),
         box("Traded last hour", fmt.n(item.hourVolume), "Buys and sells"),
       ),
       h(

@@ -4,29 +4,29 @@ expression: out
 ---
 == every skill, break even, by profit
 OPTIONS (7)
-  Yew longbow        Fletching lvl 70    +3.1 gp/xp   404,093 gp/h  131,250 xp/h
-  Toadflax           Herblore  lvl 30   +13.8 gp/xp   358,053 gp/h   26,000 xp/h  [GE buy limit]
+  Yew longbow        Fletching lvl 70    +3.0 gp/xp   399,000 gp/h  131,250 xp/h
   Steel cannonball   Smithing  lvl 35   +14.5 gp/xp   254,635 gp/h   17,573 xp/h
+  Toadflax           Herblore  lvl 30    +9.7 gp/xp   252,655 gp/h   26,000 xp/h  [GE buy limit]
   Bow string         Crafting  lvl 10    +7.5 gp/xp   181,892 gp/h   24,231 xp/h
-  Ranarr weed        Herblore  lvl 25    +8.4 gp/xp   172,617 gp/h   20,625 xp/h  [GE buy limit]
-  Yew longbow (u)    Fletching lvl 70    +0.9 gp/xp   109,150 gp/h  120,297 xp/h
+  Ranarr weed        Herblore  lvl 25    +5.7 gp/xp   117,095 gp/h   20,625 xp/h  [GE buy limit]
+  Yew longbow (u)    Fletching lvl 70    +0.9 gp/xp   109,053 gp/h  120,297 xp/h
   Steel bar          Smithing  lvl 30    +4.0 gp/xp    67,201 gp/h   16,875 xp/h
 UNLOCKS SOON (0)
 considered 14 · not tradeable 1 · no market 0 · too costly 1
 == every skill, up to 5 gp/xp loss, by xp
 OPTIONS (7)
-  Yew longbow        Fletching lvl 70    +3.1 gp/xp   404,093 gp/h  131,250 xp/h
-  Yew longbow (u)    Fletching lvl 70    +0.9 gp/xp   109,150 gp/h  120,297 xp/h
-  Toadflax           Herblore  lvl 30   +13.8 gp/xp   358,053 gp/h   26,000 xp/h  [GE buy limit]
+  Yew longbow        Fletching lvl 70    +3.0 gp/xp   399,000 gp/h  131,250 xp/h
+  Yew longbow (u)    Fletching lvl 70    +0.9 gp/xp   109,053 gp/h  120,297 xp/h
+  Toadflax           Herblore  lvl 30    +9.7 gp/xp   252,655 gp/h   26,000 xp/h  [GE buy limit]
   Bow string         Crafting  lvl 10    +7.5 gp/xp   181,892 gp/h   24,231 xp/h
-  Ranarr weed        Herblore  lvl 25    +8.4 gp/xp   172,617 gp/h   20,625 xp/h  [GE buy limit]
+  Ranarr weed        Herblore  lvl 25    +5.7 gp/xp   117,095 gp/h   20,625 xp/h  [GE buy limit]
   Steel cannonball   Smithing  lvl 35   +14.5 gp/xp   254,635 gp/h   17,573 xp/h
   Steel bar          Smithing  lvl 30    +4.0 gp/xp    67,201 gp/h   16,875 xp/h
 UNLOCKS SOON (0)
 considered 14 · not tradeable 1 · no market 0 · too costly 1
 == fletching only
 OPTIONS (2)
-  Yew longbow        Fletching lvl 70    +3.1 gp/xp   404,093 gp/h  131,250 xp/h
-  Yew longbow (u)    Fletching lvl 70    +0.9 gp/xp   109,150 gp/h  120,297 xp/h
+  Yew longbow        Fletching lvl 70    +3.0 gp/xp   399,000 gp/h  131,250 xp/h
+  Yew longbow (u)    Fletching lvl 70    +0.9 gp/xp   109,053 gp/h  120,297 xp/h
 UNLOCKS SOON (0)
 considered 4 · not tradeable 0 · no market 0 · too costly 0

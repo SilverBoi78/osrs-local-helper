@@ -3,28 +3,28 @@ source: crates/osrs-engine/tests/golden.rs
 expression: report(&account)
 ---
 AVAILABLE (15)
-     1,039,201 gp/h  Tanning red dragonhide [Low] - no requirements ⚠ 1
-       895,232 gp/h  Killing green dragons [Moderate] - you have combat level 80
+       892,375 gp/h  Killing green dragons [Moderate] - you have combat level 80
+       887,091 gp/h  Tanning red dragonhide [Low] - no requirements ⚠ 1
        747,686 gp/h  Tanning green dragonhide [Low] - no requirements ⚠ 1
-       730,011 gp/h  Tanning black dragonhide [Low] - no requirements ⚠ 1
-       670,406 gp/h  Tanning blue dragonhide [Low] - no requirements ⚠ 1
-       584,008 gp/h  Killing blue dragons [Moderate] - you have 70 Ranged
-       554,184 gp/h  Stringing yew longbows [Moderate] - you have 70 Fletching
+       663,021 gp/h  Tanning black dragonhide [Low] - no requirements ⚠ 1
+       659,521 gp/h  Tanning blue dragonhide [Low] - no requirements ⚠ 1
+       582,468 gp/h  Killing blue dragons [Moderate] - you have 70 Ranged
+       547,200 gp/h  Stringing yew longbows [Moderate] - you have 70 Fletching
        327,346 gp/h  Cutting yew logs [Low] - you have 60 Woodcutting
-       312,227 gp/h  Charging air orbs [Moderate] - you have 66 Magic
-       110,396 gp/h  Killing chaos druids [Low] - you have combat level 40
-        64,329 gp/h  Killing hill giants [Moderate] - you have 30 Attack, 30 Strength, 30 Defence
+       310,816 gp/h  Charging air orbs [Moderate] - you have 66 Magic
+       110,225 gp/h  Killing chaos druids [Low] - you have combat level 40
+        63,945 gp/h  Killing hill giants [Moderate] - you have 30 Attack, 30 Strength, 30 Defence
         54,010 gp/h  Smelting steel bars [Low] - you have 30 Smithing
         40,281 gp/h  Killing cows and tanning cowhide [Low] - no requirements ⚠ 1
-        12,323 gp/h  Killing chickens [Low] - no requirements
+        11,897 gp/h  Killing chickens [Low] - no requirements
          8,500 gp/h  Picking potatoes [Low] - no requirements
 UNCONFIRMED (7)
      1,161,751 gp/h  Smelting steel bars at the Blast Furnace [High] - you have 30 Smithing · The Giant Dwarf (started)? ⚠ 2
-       755,338 gp/h  Crafting nature runes through the Abyss [High] - you have 44 Runecraft · Enter the Abyss?
-       667,996 gp/h  Collecting snape grass [Low] - you have 72 Magic · Lunar Diplomacy?
-       597,616 gp/h  Barrows [High] - you have 43 Prayer, 50 Magic · Priest in Peril?
-       550,850 gp/h  Cleaning grimy toadflax [High] - you have 30 Herblore · Druidic Ritual? ⚠ 1
-       313,850 gp/h  Cleaning grimy ranarr weed [High] - you have 25 Herblore · Druidic Ritual? ⚠ 1
+       746,698 gp/h  Crafting nature runes through the Abyss [High] - you have 44 Runecraft · Enter the Abyss?
+       667,990 gp/h  Collecting snape grass [Low] - you have 72 Magic · Lunar Diplomacy?
+       592,644 gp/h  Barrows [High] - you have 43 Prayer, 50 Magic · Priest in Peril?
+       388,700 gp/h  Cleaning grimy toadflax [High] - you have 30 Herblore · Druidic Ritual? ⚠ 1
        222,570 gp/h  Smithing steel cannonballs [Low] - you have 35 Smithing · Dwarf Cannon?
+       212,900 gp/h  Cleaning grimy ranarr weed [High] - you have 25 Herblore · Druidic Ritual? ⚠ 1
 NEARLY (0)
 considered 38 · unprofitable 1 · no price 0

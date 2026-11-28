@@ -39,19 +39,25 @@ export function trainPanel(ctx, page) {
     load(false);
   });
 
+  // Allowing a loss only matters when chasing XP: sorted by GP, losing
+  // options always come last. So the loss choice shows with "Most XP".
+  const loss = segmented(
+    TRAIN_LOSS,
+    () => state.loss,
+    (v) => (state.loss = v),
+  );
   const goal = segmented(
     [
       ["Most GP", "profit"],
       ["Most XP", "xp"],
     ],
     () => state.goal,
-    (v) => (state.goal = v),
+    (v) => {
+      state.goal = v;
+      loss.hidden = v !== "xp";
+    },
   );
-  const loss = segmented(
-    TRAIN_LOSS,
-    () => state.loss,
-    (v) => (state.loss = v),
-  );
+  loss.hidden = state.goal !== "xp";
 
   page.append(
     h("div", { class: "section-bar train-bar", style: { marginTop: 0 } }, skill, goal, loss, h("div", { class: "hero-side", style: { marginLeft: "auto" } }, updated, refresh)),
@@ -87,7 +93,8 @@ export function trainPanel(ctx, page) {
     const asked = `${state.skill}|${state.goal}|${state.loss}`;
     body.style.opacity = "0.55";
     try {
-      const view = await api.trainingReport(state.skill || null, state.goal, state.loss, force);
+      const allowed = state.goal === "xp" ? state.loss : 0;
+      const view = await api.trainingReport(state.skill || null, state.goal, allowed, force);
       // A newer choice may have been made while this one loaded.
       if (asked !== `${state.skill}|${state.goal}|${state.loss}`) return;
       if (view) draw(view);
@@ -114,8 +121,8 @@ export function trainPanel(ctx, page) {
       section(
         "You can make now",
         shown,
-        state.loss === 0
-          ? "Nothing you can make breaks even at today's prices. Try “Small loss OK”."
+        state.goal !== "xp" || state.loss === 0
+          ? "Nothing you can make breaks even at today's prices. Try “Most XP” with a small loss allowed."
           : "Nothing fits. Try another skill.",
       ),
     );
@@ -227,7 +234,7 @@ export function trainPanel(ctx, page) {
             "dl",
             { class: "sums num" },
             o.materials.map((m) => [
-              h("dt", {}, `Buy ${trimNum(m.quantity)} × ${m.item}`),
+              h("dt", {}, `Buy ${trimNum(m.quantity)} × ${m.item}`, m.buyLimit ? h("span", { class: "faint" }, ` · limit ${fmt.n(m.buyLimit)}/4h`) : null),
               h("dd", {}, `−${each(m.price * m.quantity)} gp`),
             ]),
             h("dt", {}, `Sell ${trimNum(o.product.quantity)} × ${o.product.item} (after tax)`),
@@ -235,7 +242,15 @@ export function trainPanel(ctx, page) {
             h("dt", { class: "total" }, o.profitPerAction >= 0 ? "Profit" : "Loss"),
             h("dd", { class: "total" }, `${o.profitPerAction >= 0 ? "" : "−"}${each(Math.abs(o.profitPerAction))} gp`),
           ),
-          h("p", { class: "hint" }, `${trimNum(o.xpPerAction)} ${o.skill} XP each`),
+          h("p", { class: "hint" }, `${trimNum(o.xpPerAction)} ${o.skill} XP each. Prices are instant buys and sells (the worse of the last trade and the hour's average).`),
+          o.offerProfitPerAction != null &&
+            h(
+              "p",
+              { class: "hint" },
+              `With patient GE offers (buy ${o.materials.map((m) => `${m.item} near ${each(m.offerPrice ?? m.price)}`).join(", ")}; sell near ${each(o.product.offerPrice ?? o.product.price)}): `,
+              h("b", { class: o.offerProfitPerAction >= 0 ? "good" : "bad" }, `${o.offerProfitPerAction >= 0 ? "+" : "−"}${each(Math.abs(o.offerProfitPerAction))} gp each`),
+              ", if the offers fill.",
+            ),
         ),
         h(
           "div",
