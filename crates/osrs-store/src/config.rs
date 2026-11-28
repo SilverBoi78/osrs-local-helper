@@ -17,6 +17,9 @@ pub struct Config {
     /// body, shield, legs, hands, feet, ring) -> item name.
     pub gear: std::collections::BTreeMap<String, String>,
     pub combat: CombatConfig,
+    /// Levels the player entered for skills the hiscores don't rank
+    /// (skill -> level). Ranked skills always come from the hiscores.
+    pub levels: std::collections::BTreeMap<String, u32>,
 }
 
 /// Combat assumptions for DPS.

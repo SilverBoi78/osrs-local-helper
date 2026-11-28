@@ -147,7 +147,7 @@ export async function mock(cmd, args = {}) {
       return {
         slots: [["head", item("Helm of Neitiznot", "head")], ["cape", item("Fire cape", "cape")], ["neck", item("Amulet of glory", "neck")], ["ammo", null], ["weapon", item("Abyssal whip", "weapon")], ["body", item("Fighter torso", "body")], ["shield", item("Dragon defender", "shield")], ["legs", item("Dragon platelegs", "legs")], ["hands", item("Barrows gloves", "hands")], ["feet", item("Dragon boots", "feet")], ["ring", item("Berserker ring", "ring")]],
         totals: { stab: 48, slash: 129, crush: 46, magic: -50, ranged: 9, strength: 125, rangedStrength: 0, magicDamage: 0, prayer: 9 },
-        unknownItems: [], potion: "super", unlockedPrayers: [],
+        unknownItems: [], potion: "super", unlockedPrayers: [], unknownLevels: [], enteredLevels: {},
       };
     }
     case "gear_search":
@@ -163,6 +163,19 @@ export async function mock(cmd, args = {}) {
         styles: [{ style: { name: "Lash", attackType: "slash", stance: "controlled" }, spell: null, maxHit: 35, attackRoll: 1, defenceRoll: 1, hitChance: 0.42, speed: 4, dps: 3.1, secondsToKill: 242, effects: [] }],
         assuming: "Ultimate Strength + Incredible Reflexes, Eagle Eye, Mystic Might; super combat / ranging / magic potions", notes: [],
       };
+    case "gear_best_setup": {
+      const c = (slot, name, price, gain, replaces = null) => ({ slot, item: { name, slot }, buyPrice: price, replaces, resale: 0, requirements: [], requirementsUnstated: false, dpsGain: gain });
+      return {
+        monster: { name: args.monster }, budget: args.budget, buffs: "", notes: [],
+        setup: {
+          class: args.style ?? "ranged", netCost: 1960000, dpsBefore: 0, dpsAfter: 4.01,
+          bestStyle: { style: { name: "Rapid" }, spell: null },
+          changes: [c("weapon", "Rune knife", 84, 4.01), c("shield", "Odium ward", 1880000, 0.4), c("body", "Black d'hide body (t)", 18300, 0.22), c("legs", "Black d'hide chaps (t)", 22400, 0.11), c("neck", "Necklace of Fangs", 35900, 0.08)],
+        },
+      };
+    }
+    case "set_level":
+      return null;
     case "gear_upgrades": {
       const u = (name, slot, net, gain, replaces) => ({ item: { name, slot }, replaces, netCost: net, dpsGain: gain, requirements: [], requirementsUnstated: false });
       return { upgrades: [u("Brimstone ring", "ring", -2240000, 0.04, ["Berserker ring"]), u("Amulet of fury", "neck", 2100000, 0.15, ["Amulet of glory"]), u("Ghrazi rapier", "weapon", 18700000, 0.59, ["Abyssal whip"])], budget: args.budget };

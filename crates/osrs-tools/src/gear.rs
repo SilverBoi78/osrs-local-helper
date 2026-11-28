@@ -24,6 +24,8 @@ pub struct Setup {
     pub gear: BTreeMap<String, String>,
     pub combat: CombatConfig,
     pub on_slayer_task: bool,
+    /// Levels the player entered for skills the hiscores don't rank.
+    pub entered_levels: BTreeMap<String, u32>,
 }
 
 pub fn slot_named(name: &str) -> Option<Slot> {
@@ -56,9 +58,22 @@ pub struct Context {
     pub monsters: Vec<(Monster, bool)>,
     pub prices: PriceBook,
     pub prices_fetched_at: i64,
+    /// Combat skills with no known level (not ranked, no WikiSync, not entered).
+    pub unknown_levels: Vec<String>,
     /// Assumptions worth telling the player ("Piety off: can't confirm King's Ransom").
     pub notes: Vec<String>,
 }
+
+/// The skills that matter for combat.
+pub const COMBAT_SKILLS: &[&str] = &[
+    "Attack",
+    "Strength",
+    "Defence",
+    "Ranged",
+    "Magic",
+    "Prayer",
+    "Hitpoints",
+];
 
 /// Find an item by name: exact (ignoring case) first, then the shortest
 /// name that starts with it, then the shortest that contains it.
@@ -177,8 +192,14 @@ pub async fn load(hub: &Hub, setup: &Setup) -> Result<Context> {
         .await
         .ok()
         .and_then(|f| f.value);
-    let account = Account::new(&player.value, sync.as_ref(), setup.members);
+    let account = Account::new(&player.value, sync.as_ref(), setup.members)
+        .with_entered(&setup.entered_levels);
     let lvl = |s: &str| account.level(s).unwrap_or(1);
+    let unknown_levels: Vec<String> = COMBAT_SKILLS
+        .iter()
+        .filter(|s| account.level(s).is_none())
+        .map(|s| s.to_string())
+        .collect();
     let levels = Levels {
         attack: lvl("Attack"),
         strength: lvl("Strength"),
@@ -203,7 +224,32 @@ pub async fn load(hub: &Hub, setup: &Setup) -> Result<Context> {
     let latest = hub.latest(Refresh::IfStale).await?;
     let hour = hub.recent_hour(Refresh::IfStale).await?;
     let prices = PriceBook::new(&mapping.value, &latest.value, &hour.value.data);
+    if !unknown_levels.is_empty() {
+        notes.insert(
+            0,
+            format!(
+                "{} {} on the hiscores, so {} as level 1. Enter {} to fix this.",
+                unknown_levels.join(", "),
+                if unknown_levels.len() == 1 {
+                    "isn't"
+                } else {
+                    "aren't"
+                },
+                if unknown_levels.len() == 1 {
+                    "it counts"
+                } else {
+                    "they count"
+                },
+                if unknown_levels.len() == 1 {
+                    "it"
+                } else {
+                    "them"
+                },
+            ),
+        );
+    }
     Ok(Context {
+        unknown_levels,
         account,
         levels,
         buffs,
@@ -361,4 +407,78 @@ mod tests {
         assert_eq!(slot_named("amulet"), Some(Slot::Neck));
         assert_eq!(slot_named("pants"), None);
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupView {
+    pub monster: Monster,
+    pub budget: f64,
+    pub setup: osrs_engine::gear::BestSetup,
+    pub buffs: String,
+    pub notes: Vec<String>,
+}
+
+/// "melee", "ranged", "magic" (or "mage", "range").
+pub fn class_named(name: &str) -> Option<osrs_engine::dps::CombatClass> {
+    use osrs_engine::dps::CombatClass::*;
+    match name.trim().to_lowercase().as_str() {
+        "melee" => Some(Melee),
+        "ranged" | "range" | "ranging" => Some(Ranged),
+        "magic" | "mage" | "maging" => Some(Magic),
+        _ => None,
+    }
+}
+
+impl Context {
+    /// The class of the worn weapon, or melee.
+    pub fn current_class(&self) -> osrs_engine::dps::CombatClass {
+        self.gear
+            .get(Slot::Weapon)
+            .map(osrs_engine::dps::weapon_class)
+            .unwrap_or(osrs_engine::dps::CombatClass::Melee)
+    }
+}
+
+/// The best whole setup for a budget in one combat class, starting from the
+/// worn gear. Requirements are read for a shortlist of the strongest items.
+pub async fn best_setup(
+    hub: &Hub,
+    ctx: &Context,
+    monster: &Monster,
+    budget: f64,
+    class: osrs_engine::dps::CombatClass,
+) -> Result<SetupView> {
+    let tax = GeTax::default();
+    let input = osrs_engine::gear::SetupInput {
+        levels: &ctx.levels,
+        buffs: &ctx.buffs,
+        monster,
+        account: &ctx.account,
+        prices: &ctx.prices,
+        tax: &tax,
+        budget,
+        class,
+    };
+    let short = osrs_engine::gear::shortlist(&input, &ctx.gear, &ctx.equipment, 12);
+    let pages: Vec<String> = short.iter().map(|e| e.page.clone()).collect();
+    let leads = hub.page_leads(&pages).await?;
+    let requirements: HashMap<String, Option<Vec<Requirement>>> = pages
+        .iter()
+        .map(|p| {
+            let lead = leads.get(p).map(String::as_str).unwrap_or("");
+            (p.clone(), engine_gear::wear_requirements(lead))
+        })
+        .collect();
+    let pool: Vec<Equipment> = short.into_iter().cloned().collect();
+    let setup = osrs_engine::gear::best_setup(&input, &ctx.gear, &pool, &requirements);
+    let mut notes = ctx.notes.clone();
+    notes.push("Built for damage only: bring defence and supplies the fight needs.".into());
+    Ok(SetupView {
+        monster: monster.clone(),
+        budget,
+        setup,
+        buffs: buffs_summary(&ctx.buffs),
+        notes,
+    })
 }

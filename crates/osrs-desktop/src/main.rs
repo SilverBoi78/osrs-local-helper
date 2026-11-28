@@ -81,6 +81,8 @@ fn main() {
             commands::monster_search,
             commands::gear_dps,
             commands::gear_upgrades,
+            commands::gear_best_setup,
+            commands::set_level,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSRS Local Helper");

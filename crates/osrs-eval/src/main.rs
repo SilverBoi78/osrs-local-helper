@@ -660,7 +660,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(up.content["upgrades"].is_array());
+        assert!(up.content["buy"].is_array());
         let wiki = a
             .call("wiki_search", serde_json::json!({"query": "wintertodt"}))
             .await

@@ -481,7 +481,7 @@ pub async fn chat_send(
     use osrs_tools::assistant::{SLASH_HELP, run_slash};
     use osrs_tools::{Assistant, Slash, player_summary, system_prompt};
 
-    let (player, members, endpoint, model, gear, combat) = {
+    let (player, members, endpoint, model, gear, combat, levels) = {
         let c = state.config();
         (
             c.player.name.clone(),
@@ -490,9 +490,12 @@ pub async fn chat_send(
             c.model.model.clone(),
             c.gear.clone(),
             c.combat.clone(),
+            c.levels.clone(),
         )
     };
-    let assistant = Assistant::new(&state.hub, player.clone(), members).with_gear(gear, combat);
+    let assistant = Assistant::new(&state.hub, player.clone(), members)
+        .with_gear(gear, combat)
+        .with_levels(levels);
     let text = text.trim().to_string();
 
     if let Some(slash) = Slash::parse(&text) {
@@ -684,6 +687,7 @@ fn gear_setup(state: &AppState, on_task: bool) -> CmdResult<osrs_tools::gear::Se
         gear: c.gear.clone(),
         combat: c.combat.clone(),
         on_slayer_task: on_task,
+        entered_levels: c.levels.clone(),
     })
 }
 
@@ -695,6 +699,9 @@ pub struct GearView {
     unknown_items: Vec<String>,
     potion: String,
     unlocked_prayers: Vec<String>,
+    /// Combat skills with no known level.
+    unknown_levels: Vec<String>,
+    entered_levels: std::collections::BTreeMap<String, u32>,
 }
 
 #[tauri::command]
@@ -712,6 +719,8 @@ pub async fn gear_get(state: State<'_, AppState>) -> CmdResult<GearView> {
         unknown_items: ctx.unknown_items,
         potion: setup.combat.potion.unwrap_or_else(|| "super".into()),
         unlocked_prayers: setup.combat.unlocked_prayers,
+        unknown_levels: ctx.unknown_levels,
+        entered_levels: setup.entered_levels,
     })
 }
 
@@ -849,4 +858,43 @@ pub async fn gear_upgrades(
     osrs_tools::gear::upgrades(&state.hub, &ctx, &m, budget.max(0.0), 12)
         .await
         .map_err(|e| message(&e))
+}
+
+/// The best whole setup for a budget in one combat style.
+#[tauri::command]
+pub async fn gear_best_setup(
+    state: State<'_, AppState>,
+    monster: String,
+    budget: f64,
+    on_task: bool,
+    style: Option<String>,
+) -> CmdResult<osrs_tools::gear::SetupView> {
+    let setup = gear_setup(&state, on_task)?;
+    let ctx = osrs_tools::gear::load(&state.hub, &setup)
+        .await
+        .map_err(|e| message(&e))?;
+    let m = ctx.monster(&monster).map_err(|e| message(&e))?;
+    let class = style
+        .as_deref()
+        .and_then(osrs_tools::gear::class_named)
+        .unwrap_or_else(|| ctx.current_class());
+    osrs_tools::gear::best_setup(&state.hub, &ctx, &m, budget.max(0.0), class)
+        .await
+        .map_err(|e| message(&e))
+}
+
+/// Save a level for a skill the hiscores don't know (or clear it).
+#[tauri::command]
+pub fn set_level(state: State<'_, AppState>, skill: String, level: Option<u32>) -> CmdResult<()> {
+    let skill = osrs_tools::training::skill_name(&skill)
+        .ok_or("not a skill")?
+        .to_string();
+    state.update_config(|c| match level.filter(|l| (1..=99).contains(l)) {
+        Some(l) => {
+            c.levels.insert(skill, l);
+        }
+        None => {
+            c.levels.remove(&skill);
+        }
+    })
 }

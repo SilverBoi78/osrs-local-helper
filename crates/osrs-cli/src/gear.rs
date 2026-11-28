@@ -7,7 +7,9 @@ use comfy_table::{Cell, CellAlignment, Table, presets::UTF8_BORDERS_ONLY};
 use osrs_engine::dps::Slot;
 use osrs_store::{Config, Hub};
 use osrs_tools::format::gp;
-use osrs_tools::gear::{Setup, buffs_summary, find_item, load, slot_named, upgrades};
+use osrs_tools::gear::{
+    Setup, best_setup, buffs_summary, class_named, find_item, load, slot_named, upgrades,
+};
 
 pub fn setup(config: &Config, on_task: bool) -> Result<Setup> {
     Ok(Setup {
@@ -20,6 +22,7 @@ pub fn setup(config: &Config, on_task: bool) -> Result<Setup> {
         gear: config.gear.clone(),
         combat: config.combat.clone(),
         on_slayer_task: on_task,
+        entered_levels: config.levels.clone(),
     })
 }
 
@@ -204,5 +207,91 @@ pub async fn upgrade(
     println!(
         "\nNet cost is the buy price minus what the item it replaces sells for after tax. Requirements are read from the wiki's item descriptions; check before buying."
     );
+    Ok(())
+}
+
+pub async fn setup_for_budget(
+    config: &Config,
+    hub: &Hub,
+    monster: &str,
+    budget: f64,
+    task: bool,
+    style: Option<&str>,
+) -> Result<()> {
+    let ctx = load(hub, &setup(config, task)?).await?;
+    let m = ctx.monster(monster)?;
+    let class = match style {
+        Some(s) => class_named(s).context("style is melee, ranged or magic")?,
+        None => ctx.current_class(),
+    };
+    let class_name = format!("{class:?}").to_lowercase();
+    eprintln!("Building the best {class_name} setup and checking wear requirements on the wiki…");
+    let view = best_setup(hub, &ctx, &m, budget, class).await?;
+    let s = &view.setup;
+    println!(
+        "Best {class_name} setup against {} for {} (DPS {:.2} → {:.2})\n",
+        m.name,
+        gp(budget.round() as i64),
+        s.dps_before,
+        s.dps_after
+    );
+    if s.changes.is_empty() {
+        println!("Nothing in that budget improves on what you wear.");
+    } else {
+        let mut t = Table::new();
+        t.load_style(UTF8_BORDERS_ONLY)
+            .set_header(vec!["Slot", "Buy", "Price", "Adds", "Replaces", "Notes"]);
+        for c in &s.changes {
+            let mut notes = Vec::new();
+            if c.slot == Slot::Ammo {
+                notes.push(format!("{} of them", osrs_engine::gear::AMMO_STACK));
+            }
+            if c.requirements_unstated {
+                notes.push("no requirements listed".into());
+            } else if c.requirements.iter().any(|r| !r.check.is_met()) {
+                notes.push("some requirements unknown".into());
+            }
+            t.add_row(vec![
+                Cell::new(format!("{:?}", c.slot).to_lowercase()),
+                Cell::new(&c.item.name),
+                Cell::new(gp(c.buy_price.round() as i64)).set_alignment(CellAlignment::Right),
+                Cell::new(format!("+{:.2} DPS", c.dps_gain)).set_alignment(CellAlignment::Right),
+                Cell::new(match &c.replaces {
+                    Some(r) if c.resale > 0.0 => {
+                        format!("{r} (sells {})", gp(c.resale.round() as i64))
+                    }
+                    Some(r) => r.clone(),
+                    None => "–".into(),
+                }),
+                Cell::new(notes.join("; ")),
+            ]);
+        }
+        println!("{t}");
+        println!(
+            "  Net cost {} after selling what's replaced.",
+            gp(s.net_cost.round() as i64)
+        );
+    }
+    if let Some(b) = &s.best_style {
+        println!(
+            "  Best style: {}{} · max hit {} · {:.1}% accuracy{}",
+            b.style.name,
+            b.spell
+                .as_ref()
+                .map(|sp| format!(" ({sp})"))
+                .unwrap_or_default(),
+            b.max_hit,
+            b.hit_chance * 100.0,
+            if b.effects.is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", b.effects.join(", "))
+            }
+        );
+    }
+    println!("  Assuming {}.", view.buffs);
+    for n in &view.notes {
+        println!("  {n}");
+    }
     Ok(())
 }

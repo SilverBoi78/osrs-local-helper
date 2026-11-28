@@ -94,6 +94,15 @@ impl Account {
         }
     }
 
+    /// Fill in levels the hiscores and WikiSync don't have, from what the
+    /// player entered. Known levels are never overwritten.
+    pub fn with_entered(mut self, entered: &std::collections::BTreeMap<String, u32>) -> Self {
+        for (skill, level) in entered {
+            self.levels.entry(skill.to_lowercase()).or_insert(*level);
+        }
+        self
+    }
+
     pub fn level(&self, skill: &str) -> Option<u32> {
         self.levels.get(&skill.to_lowercase()).copied()
     }

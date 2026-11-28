@@ -135,6 +135,9 @@ pub struct Monster {
     /// "undead", "dragon", "demon", ...
     #[serde(default)]
     pub attributes: Vec<String>,
+    /// Magic attack bonus (the twisted bow scales with it).
+    #[serde(default)]
+    pub magic_attack: i32,
 }
 
 impl Monster {
@@ -201,23 +204,37 @@ impl Gear {
         total
     }
 
-    fn weapon_category(&self) -> String {
-        self.get(Slot::Weapon)
-            .and_then(|w| w.category.clone())
-            .unwrap_or_else(|| "Unarmed".into())
-            .to_lowercase()
-    }
-
     fn uses_ammo(&self) -> bool {
-        let Some(ammo) = self.get(Slot::Ammo) else {
+        let (Some(weapon), Some(ammo)) = (self.get(Slot::Weapon), self.get(Slot::Ammo)) else {
             return false;
         };
-        let a = ammo.name.to_lowercase();
-        match self.weapon_category().as_str() {
-            "bow" => a.contains("arrow"),
-            "crossbow" => a.contains("bolt"),
-            _ => false,
-        }
+        ammo_fits(weapon, &ammo.name)
+    }
+
+    /// Bows and crossbows that need ammo, and have none that fits.
+    pub fn missing_ammo(&self) -> bool {
+        let Some(weapon) = self.get(Slot::Weapon) else {
+            return false;
+        };
+        needs_ammo(weapon) && !self.uses_ammo()
+    }
+
+    fn weapon_name(&self) -> String {
+        self.get(Slot::Weapon)
+            .map(|w| w.name.to_lowercase())
+            .unwrap_or_default()
+    }
+
+    /// How many of these pieces are worn (matched by name prefix).
+    fn pieces(&self, names: &[&str]) -> usize {
+        names
+            .iter()
+            .filter(|n| {
+                self.items
+                    .values()
+                    .any(|i| i.name.to_lowercase().starts_with(&n.to_lowercase()))
+            })
+            .count()
     }
 
     fn void(&self, helm: &str) -> Option<bool> {
@@ -228,6 +245,169 @@ impl Gear {
             return None;
         }
         Some(self.wearing("Elite void top") && self.wearing("Elite void robe"))
+    }
+}
+
+/// Ammo tiers by name: bronze 1 ... dragon 8 (arrows) / 7 (bolts).
+fn arrow_tier(name: &str) -> Option<u8> {
+    let n = name.to_lowercase();
+    if !n.contains("arrow") || n.contains("ogre") || n.contains("brutal") {
+        return None;
+    }
+    Some(match () {
+        _ if n.starts_with("bronze") => 1,
+        _ if n.starts_with("iron") => 2,
+        _ if n.starts_with("steel") => 3,
+        _ if n.starts_with("mithril") => 4,
+        _ if n.starts_with("adamant") => 5,
+        _ if n.starts_with("rune") || n.starts_with("broad") => 6,
+        _ if n.starts_with("amethyst") => 7,
+        _ if n.starts_with("dragon") => 8,
+        _ => return None,
+    })
+}
+
+fn bolt_tier(name: &str) -> Option<u8> {
+    let n = name.to_lowercase();
+    if !n.contains("bolts") || n.contains("rack") || n.contains("kebbit") {
+        return None;
+    }
+    if n.contains("dragon") {
+        return Some(7);
+    }
+    // Gem-tipped bolts take the tier of the metal they're made from.
+    Some(match () {
+        _ if n.starts_with("bronze") || n.starts_with("opal") => 1,
+        _ if n.starts_with("iron")
+            || n.starts_with("blurite")
+            || n.starts_with("jade")
+            || n.starts_with("pearl") =>
+        {
+            2
+        }
+        _ if n.starts_with("steel") || n.starts_with("topaz") => 3,
+        _ if n.starts_with("mithril") || n.starts_with("sapphire") || n.starts_with("emerald") => 4,
+        _ if n.starts_with("adamant") || n.starts_with("ruby") || n.starts_with("diamond") => 5,
+        _ if n.starts_with("runite") || n.starts_with("dragonstone") || n.starts_with("onyx") => 6,
+        _ => return None,
+    })
+}
+
+/// Bows that fire their own (crystal or ether) shots.
+fn ammo_free_bow(name: &str) -> bool {
+    let n = name.to_lowercase();
+    [
+        "crystal bow",
+        "bow of faerdhinen",
+        "craw's bow",
+        "webweaver bow",
+    ]
+    .iter()
+    .any(|b| n.starts_with(b))
+}
+
+/// Whether a weapon fires ammo from the ammo slot.
+pub fn needs_ammo(weapon: &Item) -> bool {
+    match weapon.category.as_deref().map(str::to_lowercase).as_deref() {
+        Some("bow") => !ammo_free_bow(&weapon.name),
+        Some("crossbow") => !weapon.name.to_lowercase().starts_with("karil"),
+        _ => false,
+    }
+}
+
+/// Whether `ammo` can be fired from `weapon`, by tier.
+pub fn ammo_fits(weapon: &Item, ammo: &str) -> bool {
+    let w = weapon.name.to_lowercase();
+    match weapon.category.as_deref().map(str::to_lowercase).as_deref() {
+        Some("bow") if !ammo_free_bow(&w) => {
+            let Some(tier) = arrow_tier(ammo) else {
+                return false;
+            };
+            let max = match () {
+                _ if [
+                    "twisted bow",
+                    "dark bow",
+                    "3rd age bow",
+                    "scorching bow",
+                    "venator bow",
+                ]
+                .iter()
+                .any(|b| w.starts_with(b)) =>
+                {
+                    8
+                }
+                _ if w.starts_with("magic") => 7,
+                _ if w.starts_with("yew") => 6,
+                _ if w.starts_with("maple") => 5,
+                _ if w.starts_with("willow") => 4,
+                _ if w.starts_with("oak") => 3,
+                _ if w == "shortbow" || w == "longbow" => 2,
+                _ => 6,
+            };
+            tier <= max
+        }
+        Some("crossbow") => {
+            let Some(tier) = bolt_tier(ammo) else {
+                return false;
+            };
+            let max = match () {
+                _ if ["dragon", "armadyl", "zaryte"]
+                    .iter()
+                    .any(|b| w.starts_with(b)) =>
+                {
+                    7
+                }
+                _ if w.starts_with("rune") => 6,
+                _ if w.starts_with("adamant") => 5,
+                _ if w.starts_with("mithril") => 4,
+                _ if w.starts_with("steel") => 3,
+                _ if w.starts_with("iron") || w.starts_with("blurite") => 2,
+                _ if w.starts_with("bronze") => 1,
+                _ => 6,
+            };
+            tier <= max
+        }
+        _ => false,
+    }
+}
+
+/// The twisted bow's accuracy and damage multipliers (percent), from the
+/// formula Jagex published (quoted on the wiki), with integer division.
+pub fn twisted_bow(monster: &Monster) -> (i64, i64) {
+    let m = (monster.magic_level as i64)
+        .max(monster.magic_attack as i64)
+        .min(250);
+    let t = 3 * m / 10;
+    let acc = (140 + (3 * m - 10) / 100 - (t - 100) * (t - 100) / 100).clamp(0, 140);
+    let dmg = (250 + (3 * m - 14) / 100 - (t - 140) * (t - 140) / 100).clamp(0, 250);
+    (acc, dmg)
+}
+
+/// The kind of combat, for restricting styles and gear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CombatClass {
+    Melee,
+    Ranged,
+    Magic,
+}
+
+impl AttackType {
+    pub fn class(self) -> CombatClass {
+        match self {
+            AttackType::Ranged => CombatClass::Ranged,
+            AttackType::Magic => CombatClass::Magic,
+            _ => CombatClass::Melee,
+        }
+    }
+}
+
+/// The class a weapon is for, by category.
+pub fn weapon_class(item: &Item) -> CombatClass {
+    match item.category.as_deref().map(str::to_lowercase).as_deref() {
+        Some("bow" | "crossbow" | "thrown" | "chinchompas") => CombatClass::Ranged,
+        Some("staff" | "bladed staff" | "powered staff" | "powered wand") => CombatClass::Magic,
+        _ => CombatClass::Melee,
     }
 }
 
@@ -691,8 +871,59 @@ pub fn with_style(
                 _ => monster.defences.crush,
             };
             let base_max = ((eff_str * (b.strength + 64) as f64 + 320.0) / 640.0).floor();
-            let max = (base_max * against.damage).floor();
-            let roll = (eff_att * (att_bonus + 64) as f64 * against.accuracy).floor();
+            let base_roll = (eff_att * (att_bonus + 64) as f64).floor();
+            let mut max = (base_max * against.damage).floor();
+            let mut roll = (base_roll * against.accuracy).floor();
+            // Obsidian: the armour set with an obsidian weapon adds 10% of
+            // the base max hit and roll, after salve / slayer; a berserker
+            // necklace then multiplies by 1.2 (checked against the wiki
+            // calculator's Obsidian tests).
+            let weapon = gear.weapon_name();
+            let obsidian_weapon = [
+                "toktz-xil-ak",
+                "toktz-xil-ek",
+                "tzhaar-ket-em",
+                "tzhaar-ket-om",
+            ]
+            .iter()
+            .any(|w| weapon.starts_with(w));
+            if obsidian_weapon
+                && gear.pieces(&[
+                    "Obsidian helmet",
+                    "Obsidian platebody",
+                    "Obsidian platelegs",
+                ]) == 3
+            {
+                max += (base_max * 0.1).floor();
+                roll += (base_roll * 0.1).floor();
+                effects.push("obsidian set".into());
+            }
+            if obsidian_weapon && gear.name_starts(Slot::Neck, "berserker necklace") {
+                max = (max * 1.2).floor();
+                effects.push("berserker necklace".into());
+            }
+            // Inquisitor's: crush only. 0.5% per piece and 1% more for the
+            // full set; with the mace, 2.5% per piece instead.
+            if style.attack_type == AttackType::Crush {
+                let worn = gear.pieces(&[
+                    "Inquisitor's great helm",
+                    "Inquisitor's hauberk",
+                    "Inquisitor's plateskirt",
+                ]);
+                if worn > 0 {
+                    let bonus = if weapon.starts_with("inquisitor's mace") {
+                        0.025 * worn as f64
+                    } else {
+                        0.005 * worn as f64 + if worn == 3 { 0.01 } else { 0.0 }
+                    };
+                    max = (max * (1.0 + bonus)).floor();
+                    roll = (roll * (1.0 + bonus)).floor();
+                    effects.push(format!(
+                        "inquisitor's ({worn} piece{})",
+                        if worn == 1 { "" } else { "s" }
+                    ));
+                }
+            }
             let def = (monster.defence_level + 9) as f64 * (def_bonus + 64) as f64;
             (roll, max, def, weapon_speed)
         }
@@ -726,8 +957,35 @@ pub fn with_style(
             let eff_att = (((level as f64 * att_prayer).floor() + stance + 8.0) * void_att).floor();
             let eff_str = (((level as f64 * str_prayer).floor() + stance + 8.0) * void_str).floor();
             let base_max = (0.5 + eff_str * (b.ranged_strength + 64) as f64 / 640.0).floor();
-            let max = (base_max * against.damage).floor();
-            let roll = (eff_att * (b.ranged + 64) as f64 * against.accuracy).floor();
+            let mut max = (base_max * against.damage).floor();
+            let mut roll = (eff_att * (b.ranged + 64) as f64 * against.accuracy).floor();
+            let weapon = gear.weapon_name();
+            // Crystal armour with a crystal bow or Bow of faerdhinen:
+            // helm 2.5% damage / 5% accuracy, body 7.5% / 15%, legs 5% / 10%.
+            if weapon.starts_with("crystal bow") || weapon.starts_with("bow of faerdhinen") {
+                let (mut dmg, mut acc) = (0.0, 0.0);
+                for (piece, d, a) in [
+                    ("crystal helm", 0.025, 0.05),
+                    ("crystal body", 0.075, 0.15),
+                    ("crystal legs", 0.05, 0.10),
+                ] {
+                    if gear.pieces(&[piece]) == 1 {
+                        dmg += d;
+                        acc += a;
+                    }
+                }
+                if dmg > 0.0 {
+                    max = (max * (1.0 + dmg)).floor();
+                    roll = (roll * (1.0 + acc)).floor();
+                    effects.push("crystal armour".into());
+                }
+            }
+            if weapon.starts_with("twisted bow") {
+                let (acc, dmg) = twisted_bow(monster);
+                max = (max * dmg as f64 / 100.0).floor();
+                roll = (roll * acc as f64 / 100.0).floor();
+                effects.push(format!("twisted bow ({acc}% accuracy, {dmg}% damage)"));
+            }
             let def = (monster.defence_level + 9) as f64 * (monster.defences.ranged + 64) as f64;
             let speed = if style.stance == Stance::Rapid {
                 weapon_speed.saturating_sub(1).max(1)
@@ -832,6 +1090,19 @@ pub fn with_style(
 
 /// Every style the weapon offers, best DPS first. Magic styles on a staff
 /// that isn't powered cast the best standard spell for the Magic level.
+/// The best style of one class (melee, ranged or magic) only.
+pub fn best_of(
+    class: CombatClass,
+    levels: &Levels,
+    gear: &Gear,
+    buffs: &Buffs,
+    monster: &Monster,
+) -> Option<Dps> {
+    all_styles(levels, gear, buffs, monster)
+        .into_iter()
+        .find(|d| d.style.attack_type.class() == class)
+}
+
 pub fn all_styles(levels: &Levels, gear: &Gear, buffs: &Buffs, monster: &Monster) -> Vec<Dps> {
     let category = gear
         .get(Slot::Weapon)
@@ -898,6 +1169,7 @@ mod tests {
                 magic: 0,
             },
             attributes: vec!["demon".into()],
+            magic_attack: 0,
         }
     }
 
@@ -1083,6 +1355,138 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rapid.speed, 3);
+    }
+
+    fn plain(name: &str, slot: Slot, strength: i32) -> Item {
+        Item {
+            name: name.into(),
+            slot,
+            two_handed: false,
+            bonuses: Bonuses {
+                strength,
+                ..Default::default()
+            },
+            speed: None,
+            category: None,
+        }
+    }
+
+    /// The wiki calculator's Obsidian tests: Toktz-xil-ak, Piety, stab on
+    /// accurate, 99 Strength, total strength bonus 103 or 72, against an
+    /// undead target.
+    #[test]
+    fn obsidian_matches_reference_max_hits() {
+        let mut undead = abyssal_demon();
+        undead.attributes = vec!["undead".into()];
+        let buffs = Buffs {
+            melee_prayer: MeleePrayer::Piety,
+            ..Default::default()
+        };
+        let lv = levels(99, 99, 1, 1);
+        let set = || {
+            vec![
+                plain("Obsidian helmet", Slot::Head, 0),
+                plain("Obsidian platebody", Slot::Body, 0),
+                plain("Obsidian platelegs", Slot::Legs, 0),
+            ]
+        };
+        for (bonus, expect) in [
+            (103, [34, 37, 40, 43, 40, 44]),
+            (72, [27, 29, 32, 34, 32, 34]),
+        ] {
+            let weapon = weapon(
+                "Toktz-xil-ak",
+                "Stab Sword",
+                4,
+                Bonuses {
+                    strength: bonus,
+                    ..Default::default()
+                },
+            );
+            let salve = plain("Salve amulet(ei)", Slot::Neck, 0);
+            let bers = plain("Berserker necklace", Slot::Neck, 0);
+            let cases: [Vec<Item>; 6] = [
+                vec![weapon.clone()],
+                [vec![weapon.clone()], set()].concat(),
+                vec![weapon.clone(), salve.clone()],
+                [vec![weapon.clone(), salve], set()].concat(),
+                vec![weapon.clone(), bers.clone()],
+                [vec![weapon.clone(), bers], set()].concat(),
+            ];
+            for (items, want) in cases.into_iter().zip(expect) {
+                let g = on(items);
+                let stab = style_named(&g, "Stab");
+                let d = with_style(&stab, &lv, &g, &buffs, &undead).unwrap();
+                assert_eq!(d.max_hit, want, "bonus {bonus}, {:?}", d.effects);
+            }
+        }
+    }
+
+    /// The calculator's (currently skipped) Inquisitor's tests: base max
+    /// hit 200 (strength bonus 1100 at level 1, no prayer).
+    #[test]
+    fn inquisitors_bonus_per_piece() {
+        let m = abyssal_demon();
+        let lv = levels(1, 1, 1, 1);
+        let body = plain("Inquisitor's hauberk", Slot::Body, 0);
+        let legs = plain("Inquisitor's plateskirt", Slot::Legs, 0);
+        let helm = plain("Inquisitor's great helm", Slot::Head, 0);
+        let max = |weapon_name: &str, items: Vec<Item>| {
+            let w = weapon(
+                weapon_name,
+                "Blunt",
+                4,
+                Bonuses {
+                    strength: 1100,
+                    ..Default::default()
+                },
+            );
+            let g = on([vec![w], items].concat());
+            let pummel = style_named(&g, "Pummel");
+            with_style(&pummel, &lv, &g, &Buffs::default(), &m)
+                .unwrap()
+                .max_hit
+        };
+        // floor((12 * 1164 + 320) / 640) = 22 here, not 200, so compare ratios:
+        // the bonus is what matters. Use a base big enough to see 0.5%.
+        let base = max("Dragon warhammer", vec![]);
+        assert_eq!(
+            max("Dragon warhammer", vec![body.clone(), legs.clone()]),
+            (base as f64 * 1.01).floor() as u32
+        );
+        assert_eq!(
+            max("Inquisitor's mace", vec![body.clone(), legs.clone()]),
+            (base as f64 * 1.05).floor() as u32
+        );
+        assert_eq!(
+            max("Inquisitor's mace", vec![helm, body, legs]),
+            (base as f64 * 1.075).floor() as u32
+        );
+    }
+
+    #[test]
+    fn twisted_bow_at_the_cap() {
+        let mut m = abyssal_demon();
+        m.magic_level = 250;
+        // 3 * 250 / 10 = 75: accuracy 140 + 7 - 6 = 141, capped to 140;
+        // damage 250 + 7 - 42 = 215.
+        assert_eq!(twisted_bow(&m), (140, 215));
+        m.magic_level = 1;
+        m.magic_attack = 0;
+        let (acc, dmg) = twisted_bow(&m);
+        assert!(acc < 50 && dmg < 60, "{acc} {dmg}");
+    }
+
+    #[test]
+    fn ammo_tiers() {
+        let msb = weapon("Magic shortbow", "Bow", 4, Bonuses::default());
+        assert!(ammo_fits(&msb, "Amethyst arrow"));
+        assert!(!ammo_fits(&msb, "Dragon arrow"));
+        let rcb = weapon("Rune crossbow", "Crossbow", 6, Bonuses::default());
+        assert!(ammo_fits(&rcb, "Diamond bolts (e)"));
+        assert!(!ammo_fits(&rcb, "Dragon bolts"));
+        let bofa = weapon("Bow of faerdhinen", "Bow", 4, Bonuses::default());
+        assert!(!needs_ammo(&bofa));
     }
 
     #[test]

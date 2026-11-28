@@ -53,6 +53,22 @@
    "magic_defence_bonus": -45,
    "range_defence_bonus": 50,
    "attribute": []
+  },
+  {
+   "page_name": "Scurrius",
+   "page_name_sub": "Scurrius#Solo",
+   "name": "Scurrius",
+   "version_anchor": "Solo",
+   "default_version": "",
+   "hitpoints": 500,
+   "defence_level": 60,
+   "magic_level": 50,
+   "stab_defence_bonus": 0,
+   "slash_defence_bonus": 0,
+   "crush_defence_bonus": 0,
+   "magic_defence_bonus": 0,
+   "range_defence_bonus": 0,
+   "attribute": []
   }
  ]
 }

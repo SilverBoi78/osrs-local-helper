@@ -856,3 +856,6 @@ details.advanced > div { margin-top: 14px; }
 .slot-item { justify-self: stretch; width: 100%; }
 .search.gear-monster .input { height: 42px; padding-left: 14px; font-size: 15px; border-radius: 12px; }
 .upgrade > .grow { flex: 1; min-width: 0; }
+.setup-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: var(--radius); background: var(--bg-raised); border: 1px solid var(--border); }
+.setup-summary .stat-value { font-size: 16px; }
+.input.level-input { width: 64px; height: 32px; }

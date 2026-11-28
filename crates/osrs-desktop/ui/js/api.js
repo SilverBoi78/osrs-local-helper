@@ -30,6 +30,8 @@ export const api = {
   monsterSearch: (query) => invoke("monster_search", { query }),
   gearDps: (monster, onTask) => invoke("gear_dps", { monster, onTask }),
   gearUpgrades: (monster, budget, onTask) => invoke("gear_upgrades", { monster, budget, onTask }),
+  gearBestSetup: (monster, budget, onTask, style) => invoke("gear_best_setup", { monster, budget, onTask, style }),
+  setLevel: (skill, level) => invoke("set_level", { skill, level }),
   trainingReport: (skill, goal, maxLossPerXp, force = false) =>
     invoke("training_report", { skill, goal, maxLossPerXp, force }),
   /** Download a model; `onProgress` gets {status, completed, total, done}. */

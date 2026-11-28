@@ -91,14 +91,15 @@ impl RawResponse {
             .skills
             .into_iter()
             .map(|s| {
-                // An unranked skill comes back as rank -1 with a placeholder
-                // level, so treat the whole row as unknown.
-                let ranked = s.rank >= 0 && s.xp >= 0;
+                // Below the ranked top the API still sends the real level
+                // and XP, with rank -1. Only XP -1 means it doesn't know
+                // (the level is then a placeholder 1).
+                let known_xp = s.xp >= 0;
                 SkillEntry {
                     name: s.name,
-                    rank: known(s.rank).filter(|_| ranked),
-                    level: u32::try_from(s.level).ok().filter(|_| ranked),
-                    xp: known(s.xp).filter(|_| ranked),
+                    rank: known(s.rank),
+                    level: u32::try_from(s.level).ok().filter(|_| known_xp),
+                    xp: known(s.xp),
                 }
             })
             .collect();
@@ -219,6 +220,22 @@ impl HiscoresClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unranked_skills_keep_their_real_level() {
+        let body = r#"{"name":"X","skills":[
+            {"id":0,"name":"Overall","rank":500000,"level":1600,"xp":30000000},
+            {"id":5,"name":"Ranged","rank":-1,"level":54,"xp":156206},
+            {"id":6,"name":"Prayer","rank":-1,"level":1,"xp":-1}],"activities":[]}"#;
+        let p = Player::from_hiscores_json(body, "X").unwrap();
+        let ranged = p.skill("Ranged").unwrap();
+        assert_eq!(
+            (ranged.level, ranged.xp, ranged.rank),
+            (Some(54), Some(156_206), None)
+        );
+        let prayer = p.skill("Prayer").unwrap();
+        assert_eq!((prayer.level, prayer.xp), (None, None));
+    }
 
     #[test]
     fn names_are_validated() {

@@ -45,7 +45,8 @@ pub async fn chat(
     let model = model.or_else(|| config.model.model.clone());
     let target = choose_target(&http, endpoint.as_deref(), model.as_deref()).await;
     let assistant = Assistant::new(hub, config.player.name.clone(), config.player.is_member())
-        .with_gear(config.gear.clone(), config.combat.clone());
+        .with_gear(config.gear.clone(), config.combat.clone())
+        .with_levels(config.levels.clone());
 
     let client = target
         .as_ref()

@@ -169,6 +169,7 @@ pub fn monsters_from_wiki(rows: &[Value]) -> Vec<(Monster, bool)> {
                     magic: int(row, "magic_defence_bonus"),
                 },
                 attributes,
+                magic_attack: int(row, "magic_attack_bonus"),
             };
             // "default_version" is present (as an empty value) on the
             // default version of a multi-version page.
@@ -180,7 +181,22 @@ pub fn monsters_from_wiki(rows: &[Value]) -> Vec<(Monster, bool)> {
 
 /// Monsters whose name best matches `query`, the default version first.
 pub fn find_monsters<'m>(monsters: &'m [(Monster, bool)], query: &str) -> Vec<&'m Monster> {
+    let found = rank_monsters(monsters, &query.trim().to_lowercase());
+    if !found.is_empty() {
+        return found;
+    }
+    // "abyssal demons" -> "abyssal demon", "goblins" -> "goblin".
     let q = query.trim().to_lowercase();
+    let singular = q
+        .strip_suffix("es")
+        .filter(|s| s.ends_with("ss") || s.ends_with("sh") || s.ends_with("ch"))
+        .or_else(|| q.strip_suffix('s'))
+        .unwrap_or(&q);
+    rank_monsters(monsters, singular)
+}
+
+fn rank_monsters<'m>(monsters: &'m [(Monster, bool)], q: &str) -> Vec<&'m Monster> {
+    let q = q.to_string();
     let mut scored: Vec<(u8, bool, &Monster)> = monsters
         .iter()
         .filter_map(|(m, default)| {
@@ -554,8 +570,318 @@ mod tests {
             json!({"page_name": "Vorkath", "name": "Vorkath", "version_anchor": "Post-quest", "default_version": "", "hitpoints": 750, "defence_level": 214, "magic_level": 150, "attribute": ["dragon", "undead"]}),
         ];
         let m = monsters_from_wiki(&rows);
+        assert_eq!(find_monsters(&m, "vorkaths").len(), 2);
         let found = find_monsters(&m, "vorkath");
         assert_eq!(found[0].version.as_deref(), Some("Post-quest"));
         assert!(found[0].is("undead"));
+    }
+}
+
+// ---- The best whole setup for a budget ----
+
+/// How many arrows or bolts are counted as bought with a ranged weapon.
+pub const AMMO_STACK: f64 = 500.0;
+
+/// One slot that changes in the suggested setup.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    pub slot: Slot,
+    pub item: Item,
+    /// Price paid (for ammo, a stack of `AMMO_STACK`).
+    pub buy_price: f64,
+    /// The worn item it replaces, if any, and what that sells for.
+    pub replaces: Option<String>,
+    pub resale: f64,
+    pub requirements: Vec<Checked>,
+    pub requirements_unstated: bool,
+    /// DPS lost if this one change were left out (its share of the gain).
+    pub dps_gain: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BestSetup {
+    pub class: dps::CombatClass,
+    pub gear: Gear,
+    pub changes: Vec<Change>,
+    /// Bought minus resale of what was replaced.
+    pub net_cost: f64,
+    pub dps_before: f64,
+    pub dps_after: f64,
+    pub best_style: Option<Dps>,
+}
+
+pub struct SetupInput<'a> {
+    pub levels: &'a Levels,
+    pub buffs: &'a Buffs,
+    pub monster: &'a Monster,
+    pub account: &'a Account,
+    pub prices: &'a PriceBook,
+    pub tax: &'a GeTax,
+    pub budget: f64,
+    pub class: dps::CombatClass,
+}
+
+impl SetupInput<'_> {
+    fn dps(&self, gear: &Gear) -> f64 {
+        dps::best_of(self.class, self.levels, gear, self.buffs, self.monster)
+            .map(|d| d.dps)
+            .unwrap_or(0.0)
+    }
+
+    fn buy(&self, item: &Item) -> Option<f64> {
+        let each = self.prices.get(&item.name).and_then(|p| p.buy)?;
+        Some(if item.slot == Slot::Ammo {
+            each * AMMO_STACK
+        } else {
+            each
+        })
+    }
+
+    fn resale(&self, item: &Item) -> f64 {
+        self.prices
+            .get(&item.name)
+            .and_then(|p| p.sell)
+            .map(|s| s - self.tax.tax_on(s.round() as u64) as f64)
+            .map(|s| {
+                if item.slot == Slot::Ammo {
+                    s * AMMO_STACK
+                } else {
+                    s
+                }
+            })
+            .unwrap_or(0.0)
+    }
+
+    /// Can this be bought and worn by the account?
+    fn usable(&self, eq: &Equipment, reqs: &HashMap<String, Option<Vec<Requirement>>>) -> bool {
+        if self.buy(&eq.item).is_none() {
+            return false;
+        }
+        if self.prices.get(&eq.item.name).is_some_and(|p| p.members) && !self.account.members {
+            return false;
+        }
+        if eq.item.slot == Slot::Weapon && dps::weapon_class(&eq.item) != self.class {
+            return false;
+        }
+        if let Some(Some(r)) = reqs.get(&eq.page) {
+            return !check_all(r, self.account)
+                .iter()
+                .any(|c| matches!(c.check, Check::Unmet { .. }));
+        }
+        true
+    }
+}
+
+/// With a bow or crossbow, also load the best affordable ammo it can fire.
+fn with_ammo(input: &SetupInput, gear: Gear, ammo: &[&Equipment], money: f64) -> (Gear, f64) {
+    let Some(weapon) = gear.get(Slot::Weapon).cloned() else {
+        return (gear, 0.0);
+    };
+    if !dps::needs_ammo(&weapon) || !gear.missing_ammo() {
+        return (gear, 0.0);
+    }
+    let mut best = (gear.clone(), 0.0, input.dps(&gear));
+    for a in ammo
+        .iter()
+        .filter(|a| dps::ammo_fits(&weapon, &a.item.name))
+    {
+        let Some(cost) = input.buy(&a.item) else {
+            continue;
+        };
+        if cost > money {
+            continue;
+        }
+        let g = gear.with(a.item.clone());
+        let d = input.dps(&g);
+        if d > best.2 {
+            best = (g, cost, d);
+        }
+    }
+    (best.0, best.1)
+}
+
+/// The strongest few items per slot for this class, to read requirements
+/// for: weapons on their own, then everything else with the best weapon.
+pub fn shortlist<'e>(
+    input: &SetupInput,
+    start: &Gear,
+    candidates: &'e [Equipment],
+    per_slot: usize,
+) -> Vec<&'e Equipment> {
+    let none = HashMap::new();
+    let usable: Vec<&Equipment> = candidates
+        .iter()
+        .filter(|e| input.usable(e, &none))
+        .collect();
+    let ammo: Vec<&Equipment> = usable
+        .iter()
+        .copied()
+        .filter(|e| e.item.slot == Slot::Ammo)
+        .collect();
+    let mut out: Vec<&Equipment> = Vec::new();
+    let mut weapons: Vec<(f64, &Equipment)> = usable
+        .iter()
+        .filter(|e| {
+            e.item.slot == Slot::Weapon && input.buy(&e.item).is_some_and(|c| c <= input.budget)
+        })
+        .map(|e| {
+            let (g, _) = with_ammo(input, start.with(e.item.clone()), &ammo, input.budget);
+            (input.dps(&g), *e)
+        })
+        .collect();
+    weapons.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    let reference = match weapons.first() {
+        Some((_, w))
+            if input.dps(start) < 0.01
+                || start
+                    .get(Slot::Weapon)
+                    .is_none_or(|cur| dps::weapon_class(cur) != input.class) =>
+        {
+            with_ammo(input, start.with(w.item.clone()), &ammo, input.budget).0
+        }
+        _ => start.clone(),
+    };
+    out.extend(weapons.iter().take(per_slot).map(|(_, e)| *e));
+    let base = input.dps(&reference);
+    for slot in Slot::ALL.iter().filter(|s| **s != Slot::Weapon) {
+        let mut scored: Vec<(f64, &Equipment)> = usable
+            .iter()
+            .filter(|e| {
+                e.item.slot == *slot && input.buy(&e.item).is_some_and(|c| c <= input.budget)
+            })
+            .filter(|e| {
+                *slot != Slot::Ammo
+                    || reference
+                        .get(Slot::Weapon)
+                        .is_some_and(|w| dps::ammo_fits(w, &e.item.name))
+            })
+            .map(|e| (input.dps(&reference.with(e.item.clone())) - base, *e))
+            .filter(|(gain, _)| *gain > 0.001)
+            .collect();
+        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        out.extend(scored.into_iter().take(per_slot).map(|(_, e)| e));
+    }
+    out
+}
+
+/// Build the best setup for the budget, starting from what's worn. Each
+/// step makes the swap with the most DPS per GP; a small minimum cost
+/// (2% of the budget) stops near-free items with tiny gains from winning.
+/// Replacing something worn counts its resale value.
+pub fn best_setup(
+    input: &SetupInput,
+    start: &Gear,
+    candidates: &[Equipment],
+    requirements: &HashMap<String, Option<Vec<Requirement>>>,
+) -> BestSetup {
+    let usable: Vec<&Equipment> = candidates
+        .iter()
+        .filter(|e| input.usable(e, requirements))
+        .collect();
+    let ammo: Vec<&Equipment> = usable
+        .iter()
+        .copied()
+        .filter(|e| e.item.slot == Slot::Ammo)
+        .collect();
+    let floor = (input.budget * 0.02).max(20_000.0);
+    // Net money spent so far for a gear set, from the start.
+    let spent = |g: &Gear| -> f64 {
+        let mut total = 0.0;
+        for slot in Slot::ALL {
+            let (old, new) = (start.get(slot), g.get(slot));
+            if old.map(|i| &i.name) == new.map(|i| &i.name) {
+                continue;
+            }
+            if let Some(n) = new {
+                total += input.buy(n).unwrap_or(0.0);
+            }
+            if let Some(o) = old {
+                total -= input.resale(o);
+            }
+        }
+        total
+    };
+    let dps_before = input.dps(start);
+    let mut gear = start.clone();
+    for _ in 0..40 {
+        let now = input.dps(&gear);
+        let now_spent = spent(&gear);
+        let mut best: Option<(f64, Gear)> = None;
+        for e in &usable {
+            if gear.wearing(&e.item.name) {
+                continue;
+            }
+            let (candidate, _) = with_ammo(
+                input,
+                gear.with(e.item.clone()),
+                &ammo,
+                input.budget - now_spent,
+            );
+            let total = spent(&candidate);
+            if total > input.budget {
+                continue;
+            }
+            let gain = input.dps(&candidate) - now;
+            if gain < 0.005 {
+                continue;
+            }
+            let score = gain / ((total - now_spent).max(0.0) + floor);
+            if best.as_ref().is_none_or(|(s, _)| score > *s) {
+                best = Some((score, candidate));
+            }
+        }
+        match best {
+            Some((_, g)) => gear = g,
+            None => break,
+        }
+    }
+    let changes = Slot::ALL
+        .iter()
+        .filter_map(|slot| {
+            let new = gear.get(*slot)?;
+            let old = start.get(*slot);
+            if old.is_some_and(|o| o.name == new.name) {
+                return None;
+            }
+            let page = candidates
+                .iter()
+                .find(|e| e.item.name == new.name)
+                .map(|e| e.page.clone());
+            let (reqs, unstated) = match page.as_ref().and_then(|p| requirements.get(p)) {
+                Some(Some(r)) => (r.clone(), false),
+                _ => (Vec::new(), true),
+            };
+            // This change's share: the setup without it (the old item back).
+            let without = match old {
+                Some(o) => gear.with(o.clone()),
+                None => {
+                    let mut g = gear.clone();
+                    g.items.remove(slot);
+                    g
+                }
+            };
+            let dps_gain = input.dps(&gear) - input.dps(&without);
+            Some(Change {
+                dps_gain,
+                slot: *slot,
+                item: new.clone(),
+                buy_price: input.buy(new).unwrap_or(0.0),
+                replaces: old.map(|o| o.name.clone()),
+                resale: old.map(|o| input.resale(o)).unwrap_or(0.0),
+                requirements: check_all(&reqs, input.account),
+                requirements_unstated: unstated,
+            })
+        })
+        .collect();
+    BestSetup {
+        class: input.class,
+        net_cost: spent(&gear),
+        dps_before,
+        dps_after: input.dps(&gear),
+        best_style: dps::best_of(input.class, input.levels, &gear, input.buffs, input.monster),
+        gear,
+        changes,
     }
 }

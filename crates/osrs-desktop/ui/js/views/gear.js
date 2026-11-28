@@ -9,7 +9,7 @@ const SLOT_ORDER = ["head", "cape", "neck", "ammo", "weapon", "body", "shield", 
 const SLOT_LABEL = { head: "Head", cape: "Cape", neck: "Neck", ammo: "Ammo", weapon: "Weapon", body: "Body", shield: "Shield", legs: "Legs", hands: "Hands", feet: "Feet", ring: "Ring" };
 
 export function gear(ctx) {
-  ctx.gear ??= { monster: "Vorkath", onTask: false, budget: 10_000_000, editing: null };
+  ctx.gear ??= { monster: "Vorkath", onTask: false, budget: 10_000_000, editing: null, style: null };
   const state = ctx.gear;
   const slotsCard = h("div", { class: "card gear-slots" }, h("div", { class: "skeleton", style: { height: "380px" } }));
   const dpsCard = h("div", { class: "card gear-dps" });
@@ -43,8 +43,32 @@ export function gear(ctx) {
     state.onTask = task.checked;
     refreshDps();
   });
-  const findUpgrades = h("button", { class: "btn primary" }, "Find upgrades");
+  const findUpgrades = h("button", { class: "btn primary" }, "Best setup");
   findUpgrades.addEventListener("click", () => busy(findUpgrades, loadUpgrades));
+  // Which combat style to build for; empty means the worn weapon's style.
+  const styleSeg = h("div", { class: "segmented" });
+  const drawStyle = () =>
+    styleSeg.replaceChildren(
+      ...[
+        ["Melee", "melee"],
+        ["Ranged", "ranged"],
+        ["Magic", "magic"],
+      ].map(([label, v]) =>
+        h(
+          "button",
+          {
+            class: state.style === v ? "active" : "",
+            onclick: () => {
+              state.style = v;
+              drawStyle();
+              upgradesBox.replaceChildren();
+            },
+          },
+          label,
+        ),
+      ),
+    );
+  drawStyle();
 
   const page = h(
     "div",
@@ -67,8 +91,9 @@ export function gear(ctx) {
         h(
           "div",
           { class: "card" },
-          h("h2", {}, "Upgrades"),
-          h("div", { class: "row", style: { marginTop: "10px" } }, h("span", { class: "muted" }, "Budget"), budget, findUpgrades),
+          h("h2", {}, "Best setup for your budget"),
+          h("p", { class: "hint" }, "Fills every slot as well as the budget allows, starting from what you wear. Damage only: bring defence the fight needs."),
+          h("div", { class: "row", style: { marginTop: "10px", flexWrap: "wrap" } }, styleSeg, h("span", { class: "muted" }, "Budget"), budget, findUpgrades),
           upgradesBox,
         ),
       ),
@@ -108,7 +133,31 @@ export function gear(ctx) {
         { class: "hint", style: { marginTop: "12px" } },
         `Melee ${sign(t.stab)}/${sign(t.slash)}/${sign(t.crush)} · Str ${sign(t.strength)} · Ranged ${sign(t.ranged)} (str ${sign(t.rangedStrength)}) · Magic ${sign(t.magic)} (${t.magicDamage}% dmg)`,
       ),
+      unknownLevels(view) ?? "",
       assumptions(view),
+    );
+  }
+
+  function unknownLevels(view) {
+    const skills = [...new Set([...view.unknownLevels, ...Object.keys(view.enteredLevels)])];
+    if (!skills.length) return null;
+    return h(
+      "div",
+      { class: "banner", style: { marginTop: "14px", display: "block" } },
+      h("p", { style: { margin: "0 0 8px" } }, "The hiscores don't know these levels, so enter them for an accurate DPS:"),
+      h(
+        "div",
+        { class: "row", style: { flexWrap: "wrap", gap: "8px 16px" } },
+        skills.map((skill) => {
+          const input = h("input", { class: "input level-input", type: "number", min: 1, max: 99, value: view.enteredLevels[skill] ?? "", placeholder: "?" });
+          input.addEventListener("change", async () => {
+            const n = Number(input.value);
+            await api.setLevel(skill, n >= 1 && n <= 99 ? n : null);
+            refreshDps();
+          });
+          return h("label", { class: "check" }, skill, input);
+        }),
+      ),
     );
   }
 
@@ -262,35 +311,59 @@ export function gear(ctx) {
     if (parsed != null) state.budget = parsed;
     upgradesBox.replaceChildren(h("div", { class: "skeleton", style: { height: "160px", marginTop: "12px" } }));
     try {
-      const v = await api.gearUpgrades(state.monster, state.budget, state.onTask);
-      if (!v.upgrades.length) {
-        upgradesBox.replaceChildren(h("p", { class: "hint", style: { marginTop: "12px" } }, "Nothing in that budget raises your DPS against it."));
+      const v = await api.gearBestSetup(state.monster, state.budget, state.onTask, state.style);
+      const s = v.setup;
+      if (!state.style) {
+        state.style = s.class;
+        drawStyle();
+      }
+      if (!s.changes.length) {
+        upgradesBox.replaceChildren(h("p", { class: "hint", style: { marginTop: "12px" } }, "Nothing in that budget improves on what you wear for this style."));
         return;
       }
+      const wear = h("button", { class: "btn" }, "Wear this setup");
+      wear.addEventListener("click", () =>
+        busy(wear, async () => {
+          for (const c of s.changes) await api.gearSet(c.slot, c.item.name);
+          await loadGear();
+          refreshDps();
+          upgradesBox.replaceChildren(h("p", { class: "hint", style: { marginTop: "12px" } }, "Saved as your gear."));
+        }),
+      );
+      const style = s.bestStyle ? `${s.bestStyle.style.name}${s.bestStyle.spell ? ` (${s.bestStyle.spell})` : ""}` : "";
       upgradesBox.replaceChildren(
         h(
           "div",
+          { class: "setup-summary" },
+          h("div", {}, h("div", { class: "stat-label" }, "DPS"), h("div", { class: "stat-value num" }, `${s.dpsBefore.toFixed(2)} → ${s.dpsAfter.toFixed(2)}`)),
+          h("div", {}, h("div", { class: "stat-label" }, "Costs"), h("div", { class: "stat-value num" }, `${fmt.compact(Math.round(Math.max(0, s.netCost)))} gp`)),
+          h("div", {}, h("div", { class: "stat-label" }, "Style"), h("div", { class: "stat-value" }, style)),
+        ),
+        h(
+          "div",
           { class: "upgrade-list" },
-          v.upgrades.map((u) =>
+          s.changes.map((c) =>
             h(
               "div",
               { class: "upgrade" },
               h(
                 "div",
                 { class: "grow" },
-                h("div", { class: "upgrade-name" }, u.item.name, h("span", { class: "badge neutral" }, capSlot(u.item.slot))),
+                h("div", { class: "upgrade-name" }, c.item.name, h("span", { class: "badge neutral" }, capSlot(c.slot))),
                 h(
                   "div",
                   { class: "hint" },
-                  u.netCost <= 0 ? `Pays for itself: +${fmt.compact(Math.round(-u.netCost))} gp after selling ${u.replaces.join(" + ")}` : `${fmt.compact(Math.round(u.netCost))} gp after selling ${u.replaces.join(" + ") || "nothing"}`,
-                  u.requirementsUnstated ? " · no wear requirements listed" : u.requirements.some((r) => r.state !== "met") ? " · some requirements unknown" : "",
+                  `${fmt.compact(Math.round(c.buyPrice))} gp`,
+                  c.slot === "ammo" ? " for 500" : "",
+                  c.replaces ? ` · replaces ${c.replaces}${c.resale > 0 ? ` (sells ${fmt.compact(Math.round(c.resale))})` : ""}` : "",
+                  c.requirementsUnstated ? " · no wear requirements listed" : c.requirements.some((r) => r.state !== "met") ? " · some requirements unknown" : "",
                 ),
               ),
-              h("div", { class: "upgrade-gain num" }, `+${u.dpsGain.toFixed(2)}`, h("small", {}, " DPS")),
+              h("div", { class: "upgrade-gain num" }, `+${c.dpsGain.toFixed(2)}`, h("small", {}, " DPS")),
             ),
           ),
         ),
-        h("p", { class: "hint", style: { marginTop: "10px" } }, "Best value first: DPS gained per GP spent. Requirements are read from the wiki's item descriptions; check before buying."),
+        h("div", { class: "row", style: { justifyContent: "space-between", marginTop: "12px" } }, h("p", { class: "hint", style: { margin: 0 } }, "Each item's DPS is what you'd lose without it. Requirements come from the wiki's item descriptions; check before buying."), wear),
       );
     } catch (err) {
       upgradesBox.replaceChildren(h("p", { class: "error-text" }, String(err)));

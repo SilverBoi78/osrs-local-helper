@@ -26,7 +26,7 @@ It reads your public stats, live Grand Exchange prices and wiki data, works out 
 | **Ask in plain English**: "best money for me?", "can I do Vorkath?", "price of a shark?" A local model picks the right tool and the engine supplies every number | Boss readiness checks |
 | **Train and earn**: every item you can make at your levels (about 3,800 wiki recipes), priced live, so you can train a skill without losing money. Ask "how can I make money training fletching?" | Goals and progress tracking |
 | **Plan**: from your level to a goal, three ways (fastest, cheapest, most AFK), switching method as better ones unlock, with hours and GP. Woodcutting, Mining, Fishing and every crafting-type skill so far | More skills in the planner (contributions welcome: [data/training](data/training/README.md)) |
-| **Gear**: your DPS against any monster (melee, ranged, magic, from the wiki's damage formulas) and the best upgrades for a budget, ranked by DPS per GP after selling what they replace | Special attacks and set effects in DPS; a RuneLite bank export instead of typing gear in |
+| **Gear**: your DPS against any monster (melee, ranged, magic, from the wiki's damage formulas, with set effects like Obsidian, Inquisitor's, crystal armour and the twisted bow), and the best whole setup for a budget in the style you pick, with what each item adds | Special attacks; a RuneLite bank export instead of typing gear in |
 | **Money makers ranked for your account**: GP/hr at live prices, the requirements you meet, and what's almost unlocked | |
 | Quests and diaries through [WikiSync](https://oldschool.runescape.wiki/w/RS:SYNC), so quest-locked methods count | More account types (ironman modes are out of scope for now) |
 | Your stats from the hiscores: levels, XP, combat level, boss kills, clues | |
@@ -106,7 +106,7 @@ osrs train fletching        # train a skill without losing money (--xp for faste
 osrs plan woodcutting 99    # fastest, cheapest and most AFK way to a level
 osrs gear set weapon abyssal whip   # save what you wear (osrs gear to show it)
 osrs dps vorkath            # DPS, max hit and accuracy with each style
-osrs upgrades vorkath --budget 20m
+osrs upgrades vorkath --budget 20m --style ranged   # best setup for the budget
 osrs chat                   # ask questions; /help lists commands that skip the model
 osrs chat "can I do vorkath?"
 osrs ai setup               # pick and download a model that fits your computer
@@ -132,12 +132,12 @@ No GPU? Small models run on the processor, and every screen works without a mode
 
 ### Which models work well
 
-The chat eval ([`data/eval`](data/eval/questions.toml), 69 questions) checks that a model calls the right tool with the right arguments and never states a number the tools didn't return. Results so far:
+The chat eval ([`data/eval`](data/eval/questions.toml), 70 questions) checks that a model calls the right tool with the right arguments and never states a number the tools didn't return. Results so far:
 
 <!-- eval-results -->
 | Model | Runner and GPU | Right tool | Right arguments | Made-up numbers | Median answer time |
 | --- | --- | --- | --- | --- | --- |
-| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 93% | 96% | 1 of 69 ³ | 5.3 s |
+| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 93% | 96% | 0 of 70 | 8.5 s ³ |
 | Qwen3.8 27B ² | LM Studio, RX 9070 XT (doesn't fit in 16 GB, partly on the CPU) | 100% | 100% | about 2 of 52 ¹ | 20.9 s |
 | Bonsai 27B ² | LM Studio, RX 9070 XT | 83% | 100% | 2 of 52 | 16.7 s |
 
@@ -145,7 +145,7 @@ The chat eval ([`data/eval`](data/eval/questions.toml), 69 questions) checks tha
 
 ² Measured on the earlier 52-question set, before the training, planning and gear questions were added.
 
-³ The one flagged number was a "level 90" example in its answer to "what can you help me with?". As the app gains tools, the small model picks slightly worse (97% with 7 tools, 93% with 9); the misses are mostly reaching for wiki search.
+³ Median time rose with longer tool results (gear setups). As the app gains tools, the small model picks slightly worse (97% with 7 tools, 93% with 9); the misses are mostly reaching for wiki search.
 <!-- /eval-results -->
 
 Tried another model? Run `cargo run -p osrs-eval -- --model <id>` and send us the table line it prints (see [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval)).

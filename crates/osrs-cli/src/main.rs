@@ -99,15 +99,21 @@ enum Command {
         #[arg(long = "with")]
         with: Vec<String>,
     },
-    /// The best gear upgrades against a monster for a budget.
+    /// The best gear setup against a monster for a budget.
     Upgrades {
         #[arg(required = true, num_args = 1..)]
         monster: Vec<String>,
         /// Most to spend, e.g. 20m or 500k.
         #[arg(long, default_value = "10m")]
         budget: String,
+        /// melee, ranged or magic (default: your weapon's style).
+        #[arg(long)]
+        style: Option<String>,
         #[arg(long)]
         task: bool,
+        /// List single-item swaps by DPS per GP instead of a whole setup.
+        #[arg(long)]
+        swaps: bool,
     },
     /// Plan training from your current level to a target: fastest, cheapest
     /// and most AFK.
@@ -172,6 +178,9 @@ enum ConfigAction {
         #[arg(action = clap::ArgAction::Set, value_parser = clap::builder::BoolishValueParser::new())]
         members: bool,
     },
+    /// Enter a level the hiscores don't show (unranked skills), e.g.
+    /// `osrs config level ranged 70`. Ranked skills always use the hiscores.
+    Level { skill: String, level: u32 },
     /// Set the model server and, optionally, the model.
     Model {
         /// OpenAI-compatible base URL, e.g. http://localhost:11434/v1
@@ -310,10 +319,25 @@ async fn main() -> Result<()> {
         Command::Upgrades {
             monster,
             budget,
+            style,
             task,
+            swaps,
         } => {
             let budget = osrs_llm::parse_amount(&budget).context("budget like 20m or 500k")?;
-            gear::upgrade(&config, &hub(&config)?, &monster.join(" "), budget, task).await
+            let hub = hub(&config)?;
+            if swaps {
+                gear::upgrade(&config, &hub, &monster.join(" "), budget, task).await
+            } else {
+                gear::setup_for_budget(
+                    &config,
+                    &hub,
+                    &monster.join(" "),
+                    budget,
+                    task,
+                    style.as_deref(),
+                )
+                .await
+            }
         }
         Command::Plan { skill, target } => {
             let name = config
@@ -370,6 +394,15 @@ async fn main() -> Result<()> {
                     "Membership set to {}",
                     if members { "yes" } else { "no (free-to-play)" }
                 );
+                save(&config, &config_path)
+            }
+            ConfigAction::Level { skill, level } => {
+                let skill = osrs_tools::training::skill_name(&skill).context("not a skill name")?;
+                if !(1..=99).contains(&level) {
+                    bail!("levels go from 1 to 99");
+                }
+                config.levels.insert(skill.to_string(), level);
+                println!("{skill} set to {level} (used only while the hiscores don't rank it)");
                 save(&config, &config_path)
             }
             ConfigAction::Model { endpoint, model } => {

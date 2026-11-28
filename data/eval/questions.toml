@@ -320,6 +320,11 @@ ask = "I have 5m, what should I upgrade for Zulrah?"
 tool = "gear_upgrades"
 args = { monster = "zulrah", budget = 5000000 }
 
+[[case]]
+ask = "I want to do Scurrius with magic. What gear should I buy with 2m?"
+tool = "gear_upgrades"
+args = { monster = "scurrius", budget = 2000000, style = "magic" }
+
 # --- Wiki -------------------------------------------------------------------
 
 [[case]]

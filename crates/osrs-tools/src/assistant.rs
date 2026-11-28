@@ -21,6 +21,8 @@ pub struct Assistant<'a> {
     /// Saved gear (slot -> item name) and combat assumptions.
     gear: std::collections::BTreeMap<String, String>,
     combat: osrs_store::config::CombatConfig,
+    /// Levels entered for skills the hiscores don't rank.
+    entered_levels: std::collections::BTreeMap<String, u32>,
     /// The player's own name, from settings.
     player: Option<String>,
     members: bool,
@@ -34,6 +36,7 @@ impl<'a> Assistant<'a> {
             hub,
             gear: Default::default(),
             combat: Default::default(),
+            entered_levels: Default::default(),
             player: player.filter(|p| !p.trim().is_empty()),
             members,
             include_wiki: true,
@@ -48,6 +51,12 @@ impl<'a> Assistant<'a> {
     ) -> Self {
         self.gear = gear;
         self.combat = combat;
+        self
+    }
+
+    /// Levels the player entered for skills the hiscores don't rank.
+    pub fn with_levels(mut self, levels: std::collections::BTreeMap<String, u32>) -> Self {
+        self.entered_levels = levels;
         self
     }
 
@@ -212,13 +221,16 @@ pub fn specs() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "gear_upgrades",
-            "The best gear upgrades for the user against a monster within a budget: DPS gained, net cost after \
-             selling the replaced item, and DPS per million GP. Use it for \"best upgrade for 20m for Vorkath\".",
+            "The best gear setup for the user against a monster within a budget, for one combat style \
+             (melee, ranged or magic): what to buy for each slot, what it replaces, its price and the DPS \
+             it adds. Starts from the gear they wear. Use it for \"best setup for 20m for Vorkath\" or \
+             \"what magic gear should I buy for Zulrah\".",
             json!({
                 "type": "object",
                 "properties": {
                     "monster": {"type": "string"},
                     "budget": {"type": "integer", "minimum": 0, "description": "Most GP to spend, e.g. 20000000."},
+                    "style": {"type": "string", "enum": ["melee", "ranged", "magic"], "description": "Only if the user names a style; otherwise omit it (their weapon's style is used). Don't ask."},
                     "on_slayer_task": {"type": "boolean"}
                 },
                 "required": ["monster", "budget"]
@@ -1023,6 +1035,7 @@ impl Assistant<'_> {
                 .get("on_slayer_task")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            entered_levels: self.entered_levels.clone(),
         };
         crate::gear::load(self.hub, &setup)
             .await
@@ -1111,41 +1124,40 @@ impl Assistant<'_> {
         let query = str_arg(args, "monster").ok_or("missing monster")?;
         let budget = args.get("budget").and_then(Value::as_f64).unwrap_or(10e6);
         let ctx = self.gear_context(args).await?;
-        if ctx.gear.items.is_empty() {
-            return Err("The user hasn't saved their gear yet. Ask them to add it on the Gear screen, or what they wear.".into());
-        }
         let monster = ctx.monster(query).map_err(|e| e.to_string())?;
-        let view = crate::gear::upgrades(self.hub, &ctx, &monster, budget, 8)
+        let class = str_arg(args, "style")
+            .and_then(crate::gear::class_named)
+            .unwrap_or_else(|| ctx.current_class());
+        let view = crate::gear::best_setup(self.hub, &ctx, &monster, budget, class)
             .await
             .map_err(|e| e.to_string())?;
-        let list: Vec<Value> = view
-            .upgrades
+        let s = &view.setup;
+        let changes: Vec<Value> = s
+            .changes
             .iter()
-            .map(|u| {
+            .map(|c| {
                 let mut m = Map::new();
-                m.insert("buy".into(), u.item.name.clone().into());
+                m.insert("slot".into(), format!("{:?}", c.slot).to_lowercase().into());
+                m.insert("buy".into(), c.item.name.clone().into());
+                m.insert("price".into(), (c.buy_price.round() as i64).into());
+                if c.slot == osrs_engine::dps::Slot::Ammo {
+                    m.insert(
+                        "quantity".into(),
+                        (osrs_engine::gear::AMMO_STACK as i64).into(),
+                    );
+                }
+                if let Some(r) = &c.replaces {
+                    m.insert("replaces".into(), r.clone().into());
+                    m.insert(
+                        "replaced_item_sells_for".into(),
+                        (c.resale.round() as i64).into(),
+                    );
+                }
                 m.insert(
-                    "slot".into(),
-                    format!("{:?}", u.item.slot).to_lowercase().into(),
+                    "dps_added".into(),
+                    ((c.dps_gain * 100.0).round() / 100.0).into(),
                 );
-                m.insert("replaces".into(), json!(u.replaces));
-                m.insert("net_cost".into(), (u.net_cost.round() as i64).into());
-                m.insert(
-                    "dps_after".into(),
-                    ((u.dps_after * 100.0).round() / 100.0).into(),
-                );
-                m.insert(
-                    "dps_gain".into(),
-                    ((u.dps_gain * 100.0).round() / 100.0).into(),
-                );
-                match u.gain_per_million {
-                    Some(g) => m.insert(
-                        "dps_per_million".into(),
-                        ((g * 100.0).round() / 100.0).into(),
-                    ),
-                    None => m.insert("dps_per_million".into(), "pays for itself".into()),
-                };
-                let unknown: Vec<&str> = u
+                let unknown: Vec<&str> = c
                     .requirements
                     .iter()
                     .filter(|r| !r.check.is_met())
@@ -1157,22 +1169,26 @@ impl Assistant<'_> {
                 Value::Object(m)
             })
             .collect();
-        let summary = match view.upgrades.first() {
-            Some(u) => format!(
-                "{} upgrades · best value: {}",
-                view.upgrades.len(),
-                u.item.name
-            ),
-            None => "No upgrades in budget".into(),
-        };
+        let summary = format!(
+            "{} {} setup · {:.2} → {:.2} DPS",
+            monster.name,
+            format!("{class:?}").to_lowercase(),
+            s.dps_before,
+            s.dps_after
+        );
         Ok(ToolOutput {
             content: json!({
                 "monster": monster.name,
+                "style": format!("{class:?}").to_lowercase(),
                 "budget": budget.round() as i64,
-                "dps_now": view.current.as_ref().map(|d| (d.dps * 100.0).round() / 100.0),
-                "upgrades": list,
+                "dps_now": (s.dps_before * 100.0).round() / 100.0,
+                "dps_with_setup": (s.dps_after * 100.0).round() / 100.0,
+                "net_cost": s.net_cost.round() as i64,
+                "buy": changes,
+                "best_attack_style": s.best_style.as_ref().map(|b| b.style.name.clone()),
+                "spell": s.best_style.as_ref().and_then(|b| b.spell.clone()),
                 "assuming": view.buffs,
-                "how_to_read": "Ranked by DPS gained per million GP of net cost (buy price minus selling the replaced item). Wear requirements come from the wiki's item descriptions.",
+                "notes": view.notes,
             }),
             summary,
         })

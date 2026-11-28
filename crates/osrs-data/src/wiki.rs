@@ -201,6 +201,7 @@ impl WikiClient {
                 "magic_defence_bonus",
                 "range_defence_bonus",
                 "standard_range_defence_bonus",
+                "magic_attack_bonus",
                 "attribute",
             ],
         )
