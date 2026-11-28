@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 960
 action = "casts"
+how = "Cast Plank Make (Lunar spellbook) on ironwood logs, paying the spell's fee, and sell the planks."
 
 requires = [
   { skill = "Magic", level = 86 },

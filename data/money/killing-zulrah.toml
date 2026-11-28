@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 20
 action = "kills"
+how = "Kill Zulrah and sell its scales and drops. A demanding boss fight."
 
 requires = [
   { quest = "Regicide", started = true },

@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 2700
 action = "bars made"
+how = "Put adamantite ore and coal on the Blast Furnace conveyor, collect the bars and sell them. The furnace charges a fee."
 
 requires = [
   { skill = "Smithing", level = 70 },

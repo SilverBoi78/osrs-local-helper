@@ -120,6 +120,9 @@ pub struct Method {
     pub actions_per_hour: f64,
     /// What one action is ("kills", "hides"), for display.
     pub action: String,
+    /// One or two plain sentences on what you actually do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
     #[serde(default)]
     pub requires: Vec<Requirement>,
     #[serde(default)]

@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 38
 action = "runs"
+how = "Teleport to Waterbirth Island (Lunar spellbook), pick up the snape grass that spawns there, and sell it."
 
 requires = [
   { quest = "Lunar Diplomacy" },

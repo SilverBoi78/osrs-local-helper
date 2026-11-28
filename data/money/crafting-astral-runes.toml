@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 73
 action = "trips"
+how = "Take pure essence to the Astral altar on Lunar Isle, craft astral runes and sell them."
 
 requires = [
   { skill = "Runecraft", level = 85 },

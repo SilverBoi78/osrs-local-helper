@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 65
 action = "ores mined"
+how = "Mine runite ore and sell it. Nothing to buy; rocks respawn slowly, so you hop between them."
 
 requires = [
   { skill = "Mining", level = 85 },

@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 80
 action = "trips"
+how = "Take pure essence to the Wrath altar, craft wrath runes and sell them."
 
 requires = [
   { skill = "Runecraft", level = 95 },

@@ -52,8 +52,17 @@ function player(name) {
 function sampleMoney() {
   const method = (id, name, gp, intensity, why) => ({
     method: { id, name, wiki: "https://oldschool.runescape.wiki/", category: "Skilling", members: true, intensity,
+      how: id === "tan-red" ? "Buy red dragonhides, pay a tanner 20 gp each to turn them into leather (Ellis in Al Kharid is one), and sell the leather. An energy potion now and then keeps you running." : null,
       actionsPerHour: 3500, action: "hides", requires: [], recommended: [], input: [], output: [], source: "curated" },
     status: "available", requirements: [], recommended: [], missingPrices: [], warnings: [], nearly: null, why,
+    each: id === "tan-red"
+      ? [
+          { item: "Red dragonhide", kind: "buy", quantity: 1, price: 2097, tax: 0, total: -2097 },
+          { item: "Coins", kind: "fee", quantity: 20, price: 1, tax: 0, total: -20 },
+          { item: "Energy potion(4)", kind: "buy", quantity: 0.0385, price: 260, tax: 0, total: -10 },
+          { item: "Red dragon leather", kind: "sell", quantity: 1, price: 2470, tax: 49, total: 2421 },
+        ]
+      : [],
     profit: { gpPerHour: gp, revenuePerHour: gp * 1.4, taxPerHour: gp * 0.02, costPerHour: gp * 0.38 },
   });
   return {

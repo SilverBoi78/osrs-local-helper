@@ -9,6 +9,7 @@ members = false
 intensity = "moderate"
 actions_per_hour = 110
 action = "kills"
+how = "Kill hill giants and sell the big bones and other drops."
 
 requires = [
   { skill = "Attack", level = 30 },

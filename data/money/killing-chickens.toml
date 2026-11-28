@@ -9,6 +9,7 @@ members = false
 intensity = "low"
 actions_per_hour = 150
 action = "kills"
+how = "Kill chickens and sell the feathers, bones and raw chicken. A starter method."
 
 requires = []
 

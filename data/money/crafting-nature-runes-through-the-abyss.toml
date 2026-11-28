@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 55
 action = "trips"
+how = "Carry pure essence through the Abyss to the nature altar, craft nature runes and sell them."
 
 requires = [
   { skill = "Runecraft", level = 44 },

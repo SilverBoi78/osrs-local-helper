@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 90
 action = "amethyst mined"
+how = "Mine amethyst in the Mining Guild and sell it. Nothing to buy."
 
 requires = [
   { skill = "Mining", level = 92 },

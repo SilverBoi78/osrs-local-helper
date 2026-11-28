@@ -781,3 +781,7 @@ details.advanced > div { margin-top: 14px; }
 .move.new { color: var(--accent-strong); background: var(--accent-soft); }
 .live { display: inline-flex; align-items: center; gap: 6px; }
 .live .dot { width: 6px; height: 6px; }
+
+.money-details .how { margin: 2px 0 16px; color: var(--text); line-height: 1.55; max-width: 680px; }
+.details-reqs { margin-top: 14px; }
+.reqs.inline { display: flex; flex-wrap: wrap; gap: 6px 18px; }

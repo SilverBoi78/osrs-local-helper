@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 300
 action = "kills"
+how = "Kill chaos druids and sell the herbs they drop."
 
 requires = [
   { combat = 40 },

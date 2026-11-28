@@ -14,5 +14,5 @@ pub mod requirements;
 
 pub use model::{Flow, Intensity, Method, Requirement, Source, curated};
 pub use prices::{ItemPrice, PriceBook};
-pub use rank::{Evaluation, Filter, Profit, Report, Status, evaluate, rank};
+pub use rank::{Evaluation, Filter, Line, LineKind, Profit, Report, Status, evaluate, rank};
 pub use requirements::{Account, Check, Checked};

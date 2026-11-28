@@ -9,6 +9,7 @@ members = true
 intensity = "moderate"
 actions_per_hour = 21
 action = "runs"
+how = "Take unpowered orbs and cosmic runes to the air obelisk, cast Charge Air Orb, bank and repeat. Sell the air orbs."
 
 requires = [
   { skill = "Magic", level = 66 },

@@ -9,6 +9,7 @@ members = true
 intensity = "moderate"
 actions_per_hour = 2400
 action = "bows strung"
+how = "Buy unstrung magic longbows and bow strings, string them (no tools needed) and sell the finished bows."
 
 requires = [
   { skill = "Fletching", level = 85 },

@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 22
 action = "kills"
+how = "Kill Vorkath with a Bandos godsword and toxic blowpipe and sell the drops. Needs Dragon Slayer II."
 
 requires = [
   { quest = "Dragon Slayer II" },

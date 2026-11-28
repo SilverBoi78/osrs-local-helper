@@ -132,9 +132,10 @@ pub fn specs() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "check_requirements",
-            "Check whether the user can do one money-making activity, such as Barrows, Vorkath, Zulrah, \
-             catching anglerfish or crafting blood runes: which skill, quest and diary requirements they \
-             meet or miss, their current levels, and the GP per hour it makes.",
+            "Explain one money-making method for this user, such as tanning red dragonhide, Barrows, \
+             Vorkath or crafting blood runes: how it works, the profit each time and per hour at live \
+             prices, the cash needed to start, and which skill, quest and diary requirements they meet or \
+             miss. Use it for \"how does X work\", \"is X worth it\" and \"can I do X\".",
             json!({
                 "type": "object",
                 "properties": {
@@ -212,8 +213,35 @@ fn requirement_json(c: &Checked) -> Value {
 fn method_json(e: &Evaluation) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("name".into(), e.method.name.clone().into());
+    if let Some(how) = &e.method.how {
+        out.insert("how".into(), how.clone().into());
+    }
     if let Some(gp) = e.gp_per_hour() {
         out.insert("gp_per_hour".into(), gp.into());
+        let each: f64 = e.each.iter().map(|l| l.total).sum();
+        out.insert(
+            format!("profit_per_{}", singular(&e.method.action)),
+            (each.round() as i64).into(),
+        );
+    }
+    if let Some(p) = e.profit {
+        if p.cost_per_hour > 0 {
+            out.insert(
+                "cash_to_buy_an_hour_of_supplies".into(),
+                p.cost_per_hour.into(),
+            );
+        }
+        if let Some(why) = p.limited_by {
+            out.insert(
+                "per_hour_limited_by".into(),
+                format!(
+                    "{why}: about {} {} an hour",
+                    p.actions_per_hour.round(),
+                    e.method.action
+                )
+                .into(),
+            );
+        }
     }
     out.insert("effort".into(), intensity_name(e.method.intensity).into());
     out.insert("category".into(), e.method.category.clone().into());
@@ -826,6 +854,18 @@ impl Assistant<'_> {
     }
 }
 
+/// "hides" -> "hide", "bars made" -> "bar_made", for a field name.
+fn singular(action: &str) -> String {
+    let first = action.split_whitespace().next().unwrap_or("action");
+    let one = first.strip_suffix('s').unwrap_or(first);
+    let rest: Vec<&str> = action.split_whitespace().skip(1).collect();
+    std::iter::once(one)
+        .chain(rest)
+        .collect::<Vec<_>>()
+        .join("_")
+        .to_lowercase()
+}
+
 fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
@@ -1049,6 +1089,7 @@ pub fn system_prompt(summary: &str) -> String {
          - If a tool says a requirement is unknown, say it's unknown. Never assume it's met.\n\
          - When you recommend something, include its wiki link from the tool result.\n\
          - If a follow-up needs data you don't have above, call a tool instead of guessing.\n\
+         - For a named money-making method, use check_requirements, not wiki_search: it has this account's numbers.\n\
          - When the user asks how to do a method or whether to go for it, give concrete steps from the tool result: what to buy and how many (mind the buy limit), the instant price versus a cheaper buy offer, the tools or facility needed, and what to sell for. Say that prices move, and to check the Prices screen before buying a lot.\n\
          - Think it through like an experienced player. For training while making money, use training_methods (leave skill out to search every skill rather than asking which one); if nothing fits, call it again allowing a small loss or with goal xp, and weigh the trade-offs (GP per hour vs XP per hour, market warnings, what it needs) before recommending.\n\
          - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\

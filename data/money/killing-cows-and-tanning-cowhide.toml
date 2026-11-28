@@ -9,6 +9,7 @@ members = false
 intensity = "low"
 actions_per_hour = 325
 action = "leather made"
+how = "Kill cows, have a tanner turn the cowhides into hard leather for a small fee each, and sell the leather."
 
 requires = []
 

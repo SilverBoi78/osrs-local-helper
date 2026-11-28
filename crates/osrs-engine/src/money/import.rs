@@ -74,6 +74,8 @@ pub fn from_wiki(guide: &WikiGuide) -> Option<Method> {
     Some(Method {
         id: slug(page.rsplit('/').next().unwrap_or(&page)),
         name: capitalise(&plain(d["activity"].as_str().unwrap_or(&page))),
+        // The guide's own text stays on the wiki; the link is shown instead.
+        how: None,
         wiki: format!(
             "https://oldschool.runescape.wiki/w/{}",
             page.replace(' ', "_")

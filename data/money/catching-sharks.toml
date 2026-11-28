@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 160
 action = "sharks caught"
+how = "Harpoon sharks and sell them raw. Nothing to buy."
 
 requires = [
   { skill = "Fishing", level = 76 },

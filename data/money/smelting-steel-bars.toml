@@ -9,6 +9,7 @@ members = false
 intensity = "low"
 actions_per_hour = 775
 action = "steel bars smelted"
+how = "Smelt iron ore and coal into steel bars at a furnace and sell the bars."
 
 requires = [
   { skill = "Smithing", level = 30 },

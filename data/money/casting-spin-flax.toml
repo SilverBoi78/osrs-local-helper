@@ -9,6 +9,7 @@ members = true
 intensity = "moderate"
 actions_per_hour = 1200
 action = "casts"
+how = "Cast Spin Flax (Lunar spellbook) to turn flax into bow strings, five at a time, and sell the strings."
 
 requires = [
   { skill = "Magic", level = 76 },

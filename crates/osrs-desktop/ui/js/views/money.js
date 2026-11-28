@@ -221,36 +221,53 @@ export function money(ctx) {
       );
     const p = e.profit;
     const m = e.method;
+    const perHour = fmt.n(Math.round(p?.actionsPerHour ?? m.actionsPerHour));
     return h(
       "div",
       { class: "money-details" },
+      m.how && h("p", { class: "how" }, m.how),
       h(
         "div",
         { class: "details-grid" },
         h(
           "div",
           {},
-          h("div", { class: "stat-label" }, "Requirements"),
-          m.requires.length ? h("ul", { class: "reqs" }, e.requirements.map(req)) : h("p", { class: "hint" }, "None"),
-          e.recommended.length > 0 && h("div", { class: "stat-label", style: { marginTop: "12px" } }, "Recommended"),
-          e.recommended.length > 0 && h("ul", { class: "reqs soft" }, e.recommended.map(req)),
+          h("div", { class: "stat-label" }, `Each time · one of ${perHour} ${m.action} an hour`),
+          eachTime(e),
         ),
         p &&
           h(
             "div",
             {},
-            h("div", { class: "stat-label" }, "Per hour"),
+            h("div", { class: "stat-label" }, "Over an hour"),
             h(
               "dl",
               { class: "sums num" },
-              h("dt", {}, "Sold for"), h("dd", {}, fmt.gp(p.revenuePerHour)),
-              h("dt", {}, "GE tax"), h("dd", {}, `−${fmt.gp(p.taxPerHour)}`),
-              h("dt", {}, "Supplies"), h("dd", {}, `−${fmt.gp(p.costPerHour)}`),
-              h("dt", { class: "total" }, "Profit"), h("dd", { class: "total" }, fmt.gp(p.gpPerHour)),
+              h("dt", {}, `${perHour} ${m.action} × ${profitEach(e)} each`), h("dd", {}, ""),
+              h("dt", { class: "total" }, "Profit"), h("dd", { class: `total ${p.gpPerHour >= 0 ? "good" : "bad"}` }, fmt.signedGp(p.gpPerHour)),
             ),
-            h("p", { class: "hint" }, `${fmt.n(Math.round(m.actionsPerHour))} ${m.action} an hour`),
+            p.limitedBy &&
+              h(
+                "p",
+                { class: "hint" },
+                `Fewer than the guide's ${fmt.n(Math.round(m.actionsPerHour))} an hour: limited by the ${p.limitedBy === "market" ? "market (only so many sell each hour)" : "GE buy limit"}.`,
+              ),
+            p.costPerHour > 0 &&
+              h(
+                "p",
+                { class: "hint" },
+                `Cash to start: about ${fmt.compact(p.costPerHour)} buys an hour of supplies. You can buy in smaller batches and resell as you go.`,
+              ),
           ),
       ),
+      (m.requires.length > 0 || e.recommended.length > 0) &&
+        h(
+          "div",
+          { class: "details-reqs" },
+          h("div", { class: "stat-label" }, "Requirements"),
+          h("ul", { class: "reqs inline" }, e.requirements.map(req)),
+          e.recommended.length > 0 && h("ul", { class: "reqs inline soft" }, e.recommended.map(req)),
+        ),
       e.warnings.map((w) => h("div", { class: "banner" }, icon(icons.alert), w)),
       e.missingPrices.length > 0 &&
         h("p", { class: "hint" }, `No GE price for ${e.missingPrices.join(", ")}, so they're left out.`),
@@ -332,3 +349,62 @@ export function topPicks(ctx) {
 }
 
 const capFirst = (s) => s[0].toUpperCase() + s.slice(1);
+
+/** "1", "4", "1 per 26": how many of something per action. */
+function howMany(q) {
+  if (q >= 1) return Number.isInteger(q) ? String(q) : q.toFixed(1).replace(/\.0$/, "");
+  if (q <= 0) return "0";
+  return `1 per ${Math.round(1 / q)}`;
+}
+
+function profitEach(e) {
+  const v = (e.each ?? []).reduce((sum, l) => sum + l.total, 0);
+  return `${v >= 0 ? "+" : "−"}${fmt.n(Math.abs(Math.round(v)))}`;
+}
+
+/** The item-by-item maths for one action. */
+function eachTime(e) {
+  // Read like a recipe: what you pay, then what you sell. Long loot tables
+  // keep their biggest items and fold the rest into one line.
+  const lines = e.each ?? [];
+  const bySize = (a, b) => Math.abs(b.total) - Math.abs(a.total);
+  const paying = lines.filter((l) => l.total < 0).sort(bySize);
+  const getting = lines.filter((l) => l.total >= 0).sort(bySize);
+  // Short recipes show every line; long loot tables keep the three biggest
+  // supplies and drops and fold the rest.
+  const keep = lines.length <= 6 ? 6 : 3;
+  const gp = (v) => `${v >= 0 ? "+" : "−"}${fmt.n(Math.abs(Math.round(v)))}`;
+  const action = e.method.action;
+  const label = (l) => {
+    const each = l.quantity === 1 ? "" : ` (${fmt.n(Math.round(l.price))} each)`;
+    // Fractions read as "1 potion per 26 hides".
+    const what = l.quantity < 1 && l.quantity > 0 ? `1 ${l.item} per ${Math.round(1 / l.quantity)} ${action}` : `${howMany(l.quantity)} × ${l.item}`;
+    if (l.kind === "fee") return `Pay ${fmt.n(Math.round(l.quantity * l.price))} coins`;
+    if (l.kind === "sell") return `Sell ${what}${each}`;
+    if (l.kind === "value") return what;
+    return `Buy ${what}${each}`;
+  };
+  const beforeTax = (l) => (l.kind === "sell" ? l.total + l.tax * l.quantity : l.total);
+  const group = (list, other) => {
+    const shown = list.slice(0, keep);
+    const rest = list.slice(keep);
+    return [
+      shown.map((l) => [h("dt", {}, label(l)), h("dd", {}, gp(beforeTax(l)))]),
+      rest.length > 0 && [
+        h("dt", { class: "faint" }, `${rest.length} ${other}`),
+        h("dd", {}, gp(rest.reduce((sum, l) => sum + beforeTax(l), 0))),
+      ],
+    ];
+  };
+  const tax = lines.reduce((sum, l) => sum + (l.kind === "sell" ? l.tax * l.quantity : 0), 0);
+  const profit = lines.reduce((sum, l) => sum + l.total, 0);
+  return h(
+    "dl",
+    { class: "sums num" },
+    group(paying, "other supplies"),
+    group(getting, "other drops"),
+    tax >= 0.5 && [h("dt", {}, "GE tax"), h("dd", {}, gp(-tax))],
+    h("dt", { class: "total" }, profit >= 0 ? "Profit each time" : "Loss each time"),
+    h("dd", { class: `total ${profit >= 0 ? "good" : "bad"}` }, gp(profit)),
+  );
+}

@@ -9,6 +9,7 @@ members = true
 intensity = "moderate"
 actions_per_hour = 180
 action = "kills"
+how = "Kill green dragons with antifire protection and sell the bones and hides."
 
 requires = [
   { any_of = [{ combat = 80 }, { skill = "Ranged", level = 60 }] },

@@ -314,18 +314,27 @@ fn price_option(
                 .ok_or(Skip::NotTradeable)?
         };
         cost += price * m.quantity;
-        // You can only make as many as the GE lets you buy materials for.
+        // The GE buy limit (per 4 hours) can all be used in the first hour,
+        // so it only lowers the rate when it can't cover one hour.
         if let (Some(r), Some(limit)) = (rate, prices.get(&m.item).and_then(|p| p.limit))
             && r * m.quantity * 4.0 > limit as f64
         {
-            rate = Some(limit as f64 / 4.0 / m.quantity);
-            limited_by = Some("GE buy limit".into());
-            warnings.push(format!(
-                "The GE buy limit on {} ({} per 4 hours) caps this at about {} an hour",
-                m.item,
-                limit,
-                (limit as f64 / 4.0 / m.quantity).round()
-            ));
+            let hours = limit as f64 / (r * m.quantity);
+            if hours < 1.0 {
+                rate = Some(limit as f64 / m.quantity);
+                limited_by = Some("GE buy limit".into());
+                warnings.push(format!(
+                    "The GE buy limit on {} ({} per 4 hours) caps this at about {} an hour",
+                    m.item,
+                    limit,
+                    (limit as f64 / m.quantity).round()
+                ));
+            } else {
+                warnings.push(format!(
+                    "The GE buy limit on {} ({} per 4 hours) covers about {:.1} hours of this, then you wait for it to reset",
+                    m.item, limit, hours
+                ));
+            }
         }
         let item = prices.get(&m.item);
         let offer = if m.item.eq_ignore_ascii_case("coins") {

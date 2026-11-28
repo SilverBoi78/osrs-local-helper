@@ -9,6 +9,7 @@ members = false
 intensity = "low"
 actions_per_hour = 500
 action = "potatoes"
+how = "Pick potatoes from a field and sell them. A starter method."
 
 requires = []
 

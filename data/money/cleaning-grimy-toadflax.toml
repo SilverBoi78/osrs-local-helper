@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 5000
 action = "herbs cleaned"
+how = "Buy grimy toadflax, clean it (one click each, no tools) and sell the clean herbs."
 
 requires = [
   { skill = "Herblore", level = 30 },

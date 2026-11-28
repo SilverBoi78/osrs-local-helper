@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 1300
 action = "sharks cooked"
+how = "Buy raw sharks, cook them on a range and sell the cooked sharks. Burnt ones are a loss."
 
 requires = [
   { skill = "Cooking", level = 80 },

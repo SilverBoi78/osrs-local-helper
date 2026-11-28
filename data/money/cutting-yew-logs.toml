@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 210
 action = "logs cut"
+how = "Chop yew trees and sell the logs, plus the leaves and bark you get along the way."
 
 requires = [
   { skill = "Woodcutting", level = 60 },

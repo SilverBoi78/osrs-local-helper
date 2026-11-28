@@ -24,6 +24,8 @@ members = true
 intensity = "low"              # low, moderate or high
 actions_per_hour = 3500
 action = "hides"               # what one action is, for display
+how = "Buy green dragonhides, pay a tanner 20 gp each to turn them into leather, and sell the leather."
+                               # one or two sentences, in your own words
 
 # Hard requirements. The method is only suggested when all of them are met.
 requires = [

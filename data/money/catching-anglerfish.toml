@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 150
 action = "raw anglerfish caught"
+how = "Bait-fish anglerfish using sandworms and sell them raw."
 
 requires = [
   { skill = "Fishing", level = 82 },

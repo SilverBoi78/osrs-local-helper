@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 3500
 action = "hides"
+how = "Buy black dragonhides, pay a tanner 20 gp each to turn them into leather (Ellis in Al Kharid is one), and sell the leather. An energy potion now and then keeps you running."
 
 requires = []
 

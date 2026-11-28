@@ -20,7 +20,7 @@ pub enum Status {
     Locked,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
 pub struct Profit {
     pub gp_per_hour: i64,
@@ -28,6 +28,11 @@ pub struct Profit {
     pub revenue_per_hour: i64,
     pub tax_per_hour: i64,
     pub cost_per_hour: i64,
+    /// Actions per hour the hourly figures use: the guide's rate, or less
+    /// when the GE can't keep up.
+    pub actions_per_hour: f64,
+    /// Why the rate is below the guide's: "GE buy limit" or "market".
+    pub limited_by: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -47,6 +52,38 @@ pub struct Evaluation {
     pub nearly: Option<String>,
     /// One line on why this fits the account, e.g. "you have 85 Fishing".
     pub why: String,
+    /// What one action costs and earns, item by item ("each hide: buy a
+    /// hide for 2,097, pay 20 to tan it, sell the leather for 2,400").
+    pub each: Vec<Line>,
+}
+
+/// One item's part in one action.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct Line {
+    pub item: String,
+    pub kind: LineKind,
+    /// How many per action (can be a fraction: one potion per 26 hides).
+    pub quantity: f64,
+    /// Price each, before tax.
+    pub price: f64,
+    /// GE tax each, for things you sell.
+    pub tax: f64,
+    /// Effect on profit per action: negative for costs.
+    pub total: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LineKind {
+    /// Bought on the GE.
+    Buy,
+    /// Paid in coins (a tanner, a furnace).
+    Fee,
+    /// Sold on the GE.
+    Sell,
+    /// Counted at a fixed value rather than a GE price.
+    Value,
 }
 
 impl Evaluation {
@@ -93,6 +130,7 @@ fn why_line(method: &Method, requirements: &[Checked]) -> String {
 /// How large a share of last hour's trading a method may need before we warn.
 const VOLUME_SHARE: f64 = 0.5;
 
+#[allow(clippy::too_many_arguments)]
 fn price_flows(
     flows: &[Flow],
     method: &Method,
@@ -101,20 +139,39 @@ fn price_flows(
     tax: &GeTax,
     missing: &mut Vec<String>,
     warnings: &mut Vec<String>,
+    lines: &mut Vec<Line>,
 ) -> (f64, f64) {
     let mut total = 0.0;
     let mut taxes = 0.0;
+    let per_action = |qty: f64| {
+        if method.actions_per_hour > 0.0 {
+            qty / method.actions_per_hour
+        } else {
+            0.0
+        }
+    };
+    let sign = if selling { 1.0 } else { -1.0 };
     for flow in flows {
         let qty = flow.quantity_per_hour(method.actions_per_hour);
         if qty <= 0.0 {
             continue;
         }
-        if let Some(value) = flow.value {
+        let coins = flow.item.eq_ignore_ascii_case("coins");
+        if let Some(value) = flow.value.or(coins.then_some(1.0)) {
             total += qty * value;
-            continue;
-        }
-        if flow.item.eq_ignore_ascii_case("coins") {
-            total += qty;
+            let q = per_action(qty);
+            lines.push(Line {
+                item: flow.item.clone(),
+                kind: if coins && !selling {
+                    LineKind::Fee
+                } else {
+                    LineKind::Value
+                },
+                quantity: q,
+                price: value,
+                tax: 0.0,
+                total: sign * q * value,
+            });
             continue;
         }
         let Some(item) = prices.get(&flow.item) else {
@@ -127,6 +184,24 @@ fn price_flows(
             continue;
         };
         total += qty * price;
+        let tax_each = if selling {
+            tax.tax_on(price.round() as u64) as f64
+        } else {
+            0.0
+        };
+        let q = per_action(qty);
+        lines.push(Line {
+            item: item.name.clone(),
+            kind: if selling {
+                LineKind::Sell
+            } else {
+                LineKind::Buy
+            },
+            quantity: q,
+            price,
+            tax: tax_each,
+            total: sign * q * (price - tax_each),
+        });
         if selling {
             taxes += qty * tax.tax_on(price.round() as u64) as f64;
             if let Some(volume) = item.hour_volume
@@ -143,12 +218,23 @@ fn price_flows(
         } else if let Some(limit) = item.limit
             && qty * 4.0 > limit as f64
         {
-            warnings.push(format!(
-                "Uses about {} {} an hour; the GE buy limit is {} per 4 hours",
-                qty.round(),
-                item.name,
-                limit
-            ));
+            let hours = limit as f64 / qty;
+            warnings.push(if hours >= 1.0 {
+                format!(
+                    "Uses about {} {} an hour; the GE buy limit ({} per 4 hours) covers about {:.1} hours, then you wait for it to reset",
+                    qty.round(),
+                    item.name,
+                    limit,
+                    hours
+                )
+            } else {
+                format!(
+                    "Uses about {} {} an hour, more than the GE buy limit ({} per 4 hours), so the hourly profit is lower",
+                    qty.round(),
+                    item.name,
+                    limit
+                )
+            });
         }
     }
     (total, taxes)
@@ -173,6 +259,7 @@ pub fn evaluate(method: &Method, account: &Account, prices: &PriceBook, tax: &Ge
     let mut missing_in = Vec::new();
     let mut missing_out = Vec::new();
     let mut warnings = Vec::new();
+    let mut each = Vec::new();
     let (cost, _) = price_flows(
         &method.inputs,
         method,
@@ -181,6 +268,7 @@ pub fn evaluate(method: &Method, account: &Account, prices: &PriceBook, tax: &Ge
         tax,
         &mut missing_in,
         &mut warnings,
+        &mut each,
     );
     let (revenue, taxes) = price_flows(
         &method.outputs,
@@ -190,12 +278,51 @@ pub fn evaluate(method: &Method, account: &Account, prices: &PriceBook, tax: &Ge
         tax,
         &mut missing_out,
         &mut warnings,
+        &mut each,
     );
+    // You can only do as many actions as the GE lets you buy supplies for
+    // and sell the results into. A buy limit (per 4 hours) can all be used
+    // in the first hour, so it only lowers the hourly rate when it can't
+    // cover one hour; selling more than about half of an hour's trading
+    // would crash the price. Scale the hour down to what's doable.
+    let mut rate = method.actions_per_hour;
+    let mut limited_by = None;
+    for line in &each {
+        let Some(item) = prices.get(&line.item) else {
+            continue;
+        };
+        if line.quantity <= 0.0 {
+            continue;
+        }
+        let cap = match line.kind {
+            LineKind::Buy => item
+                .limit
+                .map(|l| (l as f64 / line.quantity, "GE buy limit")),
+            LineKind::Sell => item
+                .hour_volume
+                .filter(|_| line.quantity >= 1.0)
+                .map(|v| (v as f64 * VOLUME_SHARE / line.quantity, "market")),
+            _ => None,
+        };
+        if let Some((cap, why)) = cap
+            && cap < rate
+        {
+            rate = cap;
+            limited_by = Some(why);
+        }
+    }
+    let scale = if method.actions_per_hour > 0.0 {
+        rate / method.actions_per_hour
+    } else {
+        1.0
+    };
     let profit = missing_in.is_empty().then(|| Profit {
-        gp_per_hour: (revenue - taxes - cost).round() as i64,
-        revenue_per_hour: revenue.round() as i64,
-        tax_per_hour: taxes.round() as i64,
-        cost_per_hour: cost.round() as i64,
+        gp_per_hour: ((revenue - taxes - cost) * scale).round() as i64,
+        revenue_per_hour: (revenue * scale).round() as i64,
+        tax_per_hour: (taxes * scale).round() as i64,
+        cost_per_hour: (cost * scale).round() as i64,
+        actions_per_hour: rate,
+        limited_by,
     });
 
     let nearly = (status == Status::Locked)
@@ -213,6 +340,7 @@ pub fn evaluate(method: &Method, account: &Account, prices: &PriceBook, tax: &Ge
         missing_prices: missing_in.into_iter().chain(missing_out).collect(),
         warnings,
         nearly,
+        each,
     }
 }
 

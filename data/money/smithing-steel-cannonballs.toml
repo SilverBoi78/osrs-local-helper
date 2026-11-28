@@ -9,6 +9,7 @@ members = true
 intensity = "low"
 actions_per_hour = 2400
 action = "cannonballs"
+how = "Make steel bars into cannonballs at a furnace with an ammo mould (four per bar) and sell them. Slow but very easy."
 
 requires = [
   { skill = "Smithing", level = 35 },

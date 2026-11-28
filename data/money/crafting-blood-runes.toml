@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 70
 action = "trips"
+how = "Craft blood runes at the True Blood altar from pure essence, using blood essence for extra runes, and sell them."
 
 requires = [
   { skill = "Runecraft", level = 77 },

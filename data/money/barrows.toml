@@ -9,6 +9,7 @@ members = true
 intensity = "high"
 actions_per_hour = 12
 action = "kills"
+how = "Kill the six Barrows brothers in their crypts, then loot the chest. One kill here is one chest. Sell the Barrows pieces and runes it gives."
 
 requires = [
   { quest = "Priest in Peril" },
