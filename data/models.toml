@@ -43,7 +43,7 @@ lmstudio = "google/gemma-4-e4b"
 download_gb = 6.6
 min_memory_gb = 8
 note = "Quick, and calls the helper's tools reliably. Our pick for 8-16 GB graphics cards."
-tested = "100% tool choice, 97% arguments, no made-up numbers, 2.9 s median (LM Studio, RX 9070 XT, Nov 2026)"
+tested = "98% tool choice, 95% arguments, no made-up numbers, 3.2 s median (LM Studio, RX 9070 XT, Nov 2026)"
 
 [[model]]
 name = "Qwen3 14B"
@@ -60,3 +60,6 @@ lmstudio = "qwen/qwen3.8-27b"
 download_gb = 17.7
 min_memory_gb = 20
 note = "The best answers, for 24 GB graphics cards or Macs with lots of memory."
+# Eval (Nov 2026, partly on the CPU): 100% tool choice and arguments, but
+# about 2 of 52 answers had numbers it worked out itself, so it isn't
+# marked tested yet.

@@ -128,7 +128,11 @@ The chat eval ([`data/eval`](data/eval/questions.toml), 52 questions) checks tha
 <!-- eval-results -->
 | Model | Runner and GPU | Right tool | Right arguments | Made-up numbers | Median answer time |
 | --- | --- | --- | --- | --- | --- |
-| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 100% | 97% | 0 of 52 | 2.9 s |
+| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 98% | 95% | 0 of 52 | 3.2 s |
+| Qwen3.8 27B | LM Studio, RX 9070 XT (doesn't fit in 16 GB, partly on the CPU) | 100% | 100% | about 2 of 52 ¹ | 20.9 s |
+| Bonsai 27B | LM Studio, RX 9070 XT | 83% | 100% | 2 of 52 | 16.7 s |
+
+¹ Its full run flagged 7 answers. Two were a bug in the checker (it misread minus signs), and five were the model doing its own maths or quoting game facts from memory. After a prompt fix, re-running those seven questions left 2. Correct-looking arithmetic still counts: the rule is that every number comes from the engine.
 <!-- /eval-results -->
 
 Tried another model? Run `cargo run -p osrs-eval -- --model <id>` and send us the table line it prints (see [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval)).

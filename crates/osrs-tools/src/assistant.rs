@@ -778,6 +778,7 @@ pub fn system_prompt(summary: &str) -> String {
          Rules:\n\
          - Use a tool for anything about this account, item prices, items, money making or requirements. Don't answer those from memory.\n\
          - Only state numbers (GP, prices, levels, XP, kill counts) that appear in a tool result or above. Never estimate or invent a number. If you don't have it, say you don't know.\n\
+         - Don't do your own maths (differences, totals, per-dose prices) and don't quote level requirements from memory. Give the tool's numbers as they are, or look the requirement up.\n\
          - If a tool says a requirement is unknown, say it's unknown. Never assume it's met.\n\
          - When you recommend something, include its wiki link from the tool result.\n\
          - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\

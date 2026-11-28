@@ -28,7 +28,8 @@ pub fn ungrounded(answer: &str, sources: &[&str], values: &[&Value]) -> Vec<Stri
         .filter(|n| !(n.value.fract() == 0.0 && n.value.abs() < 10.0))
         .filter(|n| {
             !known.iter().any(|k| {
-                (n.value - k.value).abs() <= n.unit.max(k.unit)
+                // Signs aren't read ("-13" is read as 13), so compare sizes.
+                (n.value - k.value.abs()).abs() <= n.unit.max(k.unit)
                     // A percentage can be written as a fraction (0.02 = 2%).
                     || (n.value / 100.0 - k.value).abs() <= n.unit / 100.0
             })
@@ -239,6 +240,9 @@ mod tests {
             )
             .is_empty()
         );
+        // A negative tool number written with its minus sign.
+        let margin = json!({"flip_margin_after_tax": -13});
+        assert!(ungrounded("Flip margin: -13 GP", &[], &[&margin]).is_empty());
         // Small counts are ignored.
         assert!(ungrounded("Here are 3 options:", &[], &[]).is_empty());
     }

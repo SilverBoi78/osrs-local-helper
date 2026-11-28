@@ -42,9 +42,9 @@ struct Args {
     /// Question file.
     #[arg(long)]
     questions: Option<PathBuf>,
-    /// Only run cases whose question contains this text.
+    /// Only run cases whose question contains this text (repeatable).
     #[arg(long)]
-    only: Option<String>,
+    only: Vec<String>,
     /// Write full results as JSON here.
     #[arg(long)]
     out: Option<PathBuf>,
@@ -287,8 +287,12 @@ async fn main() -> Result<()> {
     let text = std::fs::read_to_string(&questions_path)
         .with_context(|| format!("reading {}", questions_path.display()))?;
     let mut cases = toml::from_str::<Questions>(&text)?.case;
-    if let Some(only) = &args.only {
-        cases.retain(|c| c.ask.to_lowercase().contains(&only.to_lowercase()));
+    if !args.only.is_empty() {
+        cases.retain(|c| {
+            args.only
+                .iter()
+                .any(|o| c.ask.to_lowercase().contains(&o.to_lowercase()))
+        });
     }
     if cases.is_empty() {
         bail!("no cases to run");
