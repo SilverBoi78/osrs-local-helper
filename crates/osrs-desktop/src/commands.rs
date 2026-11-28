@@ -649,3 +649,21 @@ pub async fn account_check(state: State<'_, AppState>) -> CmdResult<Option<Accou
         wikisync_synced_at: sync.map(|s| s.synced_at),
     }))
 }
+
+/// Three ways from the player's current level to a target.
+#[tauri::command]
+pub async fn training_plan(
+    state: State<'_, AppState>,
+    skill: String,
+    target: u32,
+) -> CmdResult<Option<osrs_tools::plan::PlanView>> {
+    let (name, members) = {
+        let c = state.config();
+        (c.player.name.clone(), c.player.is_member())
+    };
+    let Some(name) = name else { return Ok(None) };
+    osrs_tools::plan::training_plan(&state.hub, &name, members, &skill, target)
+        .await
+        .map(Some)
+        .map_err(|e| message(&e))
+}

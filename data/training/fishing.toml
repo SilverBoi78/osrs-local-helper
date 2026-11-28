@@ -1,0 +1,46 @@
+# Rates from https://oldschool.runescape.wiki/w/Pay-to-play_Fishing_training
+# (checked 2026-11-27). Wiki content is CC BY-NC-SA 3.0; see README.md.
+skill = "Fishing"
+guide = "https://oldschool.runescape.wiki/w/Pay-to-play_Fishing_training"
+
+[[method]]
+name = "Fly fishing trout and salmon"
+level = 20
+intensity = "moderate"
+rates = [[20, 13000], [30, 25000], [40, 30000], [50, 34000], [60, 37000], [70, 41000], [80, 44000], [90, 47000], [99, 50000]]
+note = "Dropping the fish."
+
+[[method]]
+name = "Tempoross"
+level = 35
+intensity = "moderate"
+rates = [[35, 30000], [70, 62000], [80, 65000], [90, 68000], [99, 70000]]
+note = "A skilling boss; rewards include fish and pet chances."
+
+[[method]]
+name = "Barbarian fishing"
+level = 58
+intensity = "moderate"
+rates = [[58, 37000], [70, 48000], [80, 52000], [90, 54000], [99, 57000]]
+requires = [{ skill = "Agility", level = 15 }, { skill = "Strength", level = 15 }]
+note = "Without tick manipulation; also gives some Agility and Strength XP."
+
+[[method]]
+name = "Fishing monkfish"
+level = 62
+intensity = "low"
+xp_each = 120
+rates = [[62, 35800], [70, 37000], [80, 38500], [90, 40000], [99, 42000]]
+sell = "Raw monkfish"
+requires = [{ quest = "Swan Song" }]
+note = "AFK and profitable: sell the raw monkfish."
+
+[[method]]
+name = "Fishing karambwan"
+level = 65
+intensity = "low"
+xp_each = 50
+rates = [[65, 29000], [70, 31000]]
+sell = "Raw karambwan"
+requires = [{ quest = "Tai Bwo Wannai Trio" }]
+note = "AFK and profitable."

@@ -73,6 +73,7 @@ fn main() {
             commands::chat_reset,
             commands::training_report,
             commands::account_check,
+            commands::training_plan,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSRS Local Helper");

@@ -4,7 +4,7 @@ Thanks for helping! There are three easy ways in, and only one needs Rust.
 
 1. **Test it on your machine** and [file a platform report](https://github.com/SilverBoi78/osrs-local-helper/issues/new?template=platform_report.yml). Tell us your OS, GPU and model runner, and what worked or didn't.
 2. **Report bugs or ideas** with the [issue templates](https://github.com/SilverBoi78/osrs-local-helper/issues/new/choose), or start a thread in [Discussions](https://github.com/SilverBoi78/osrs-local-helper/discussions).
-3. **Send a pull request.** Look for issues labelled `good first issue`. The easiest start is adding a money-making method: one TOML file in [`data/money`](data/money/README.md), no Rust needed. `cargo test -p osrs-engine` checks it.
+3. **Send a pull request.** Look for issues labelled `good first issue`. The easiest start is adding a money-making method (one TOML file in [`data/money`](data/money/README.md)) or a skill's training methods for the planner ([`data/training`](data/training/README.md)). No Rust needed. `cargo test -p osrs-engine` checks it.
 
 ## Project layout
 
@@ -21,6 +21,7 @@ crates/
 data/money       hand-checked money-making methods (CC BY-NC-SA 3.0, from the wiki)
 data/models.toml the local models the app recommends
 data/eval        chat eval questions and the tool each should call
+data/training    XP rates by level for the planner, from the wiki's training guides
 scripts/         install, AI setup and uninstall scripts (.sh and .ps1)
 docs/PLAN.md     the multi-phase plan
 ```
@@ -43,7 +44,7 @@ The money engine has **golden tests** (`crates/osrs-engine/tests/golden.rs`): th
 
 ## Testing a model with the chat eval
 
-`osrs-eval` asks a model the 60 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data (including a small hand-written recipe table in `crates/osrs-engine/tests/fixtures/recipes_bucket.json`), so only your model server is involved:
+`osrs-eval` asks a model the 64 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data (including a small hand-written recipe table in `crates/osrs-engine/tests/fixtures/recipes_bucket.json`), so only your model server is involved:
 
 ```sh
 cargo run -p osrs-eval -- --model google/gemma-4-e4b          # first server found

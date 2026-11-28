@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-mod embedded {
+pub(crate) mod embedded {
     include!(concat!(env!("OUT_DIR"), "/curated.rs"));
 }
 

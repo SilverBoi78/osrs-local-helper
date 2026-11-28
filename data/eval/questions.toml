@@ -260,7 +260,7 @@ tool = "training_methods"
 
 [[case]]
 ask = "What's the cheapest way to train cooking?"
-tool = "training_methods"
+tool = ["training_methods", "training_plan"]
 args = { skill = "Cooking" }
 
 [[case]]
@@ -270,6 +270,28 @@ tool = "training_methods"
 [[case]]
 ask = "Can I make money stringing bows at my level?"
 tool = ["training_methods", "check_requirements"]
+
+# --- Planning -----------------------------------------------------------------
+
+[[case]]
+ask = "What's the fastest way for me to get 99 woodcutting?"
+tool = "training_plan"
+args = { skill = "Woodcutting", target_level = 99 }
+
+[[case]]
+ask = "Plan my fishing to 80, I want something AFK"
+tool = "training_plan"
+args = { skill = "Fishing", target_level = 80 }
+
+[[case]]
+ask = "How much XP do I need for 99 mining?"
+tool = "training_plan"
+args = { skill = "Mining", target_level = 99 }
+
+[[case]]
+ask = "Is there a better mining method unlocking soon for me?"
+tool = "training_plan"
+args = { skill = "Mining" }
 
 # --- Wiki -------------------------------------------------------------------
 

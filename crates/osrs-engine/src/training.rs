@@ -424,6 +424,33 @@ enum Skip {
     NoMarket,
 }
 
+/// Whether a recipe needs membership (the recipe says so, or an item in it
+/// is members-only).
+pub fn members_only(recipe: &Recipe, prices: &PriceBook) -> bool {
+    recipe.members.unwrap_or(false)
+        || prices.get(&recipe.output.item).is_some_and(|p| p.members)
+        || recipe
+            .materials
+            .iter()
+            .any(|m| prices.get(&m.item).is_some_and(|p| p.members))
+}
+
+/// Price one recipe for one skill, whatever the player's level: used by the
+/// planner, which looks ahead to levels not reached yet. `None` when the
+/// recipe doesn't train the skill or can't be priced.
+pub fn price_for_skill(
+    recipe: &Recipe,
+    skill: &str,
+    prices: &PriceBook,
+    tax: &GeTax,
+) -> Option<TrainingOption> {
+    let s = recipe
+        .skills
+        .iter()
+        .find(|s| s.skill.eq_ignore_ascii_case(skill) && s.xp.is_some())?;
+    price_option(recipe, s, s.xp?, prices, tax).ok()
+}
+
 /// Levels short of a recipe, or `Err(skill)` if a level is unknown.
 fn levels_short(recipe: &Recipe, account: &Account) -> Result<Vec<(String, u32)>, String> {
     let mut short = Vec::new();
@@ -477,13 +504,7 @@ pub fn rank(
         };
         let Some(skill) = skill else { continue };
         let Some(xp) = skill.xp else { continue };
-        let members_only = recipe.members.unwrap_or(false)
-            || prices.get(&recipe.output.item).is_some_and(|p| p.members)
-            || recipe
-                .materials
-                .iter()
-                .any(|m| prices.get(&m.item).is_some_and(|p| p.members));
-        if members_only && !account.members {
+        if members_only(recipe, prices) && !account.members {
             continue;
         }
         report.considered += 1;

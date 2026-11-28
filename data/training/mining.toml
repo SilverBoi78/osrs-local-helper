@@ -1,0 +1,43 @@
+# Rates from https://oldschool.runescape.wiki/w/Pay-to-play_Mining_training
+# (checked 2026-11-27). Wiki content is CC BY-NC-SA 3.0; see README.md.
+skill = "Mining"
+guide = "https://oldschool.runescape.wiki/w/Pay-to-play_Mining_training"
+
+[[method]]
+name = "Power-mining iron ore"
+level = 15
+intensity = "high"
+rates = [[15, 45000], [59, 55000], [60, 70000], [99, 80000]]
+note = "Mining and dropping iron ore. 45,000-55,000 below level 60, 70,000-80,000 after."
+
+[[method]]
+name = "Mining gem rocks"
+level = 40
+intensity = "high"
+rates = [[40, 40000], [50, 46000], [60, 52000], [70, 58000], [80, 66000], [90, 70000], [99, 75000]]
+requires = [{ quest = "Shilo Village", why = "the gem mine" }]
+note = "Without tick manipulation. The gems can be sold."
+
+[[method]]
+name = "3-tick mining granite"
+level = 45
+intensity = "high"
+rates = [[45, 87000], [55, 95000], [65, 103000], [75, 109000], [85, 114000], [95, 119000], [99, 126000]]
+note = "Tick manipulation in the Desert Quarry. Very click-intensive; no profit."
+
+[[method]]
+name = "Volcanic Mine"
+level = 70
+intensity = "moderate"
+rates = [[70, 64200], [75, 65200], [80, 68000], [85, 71800], [90, 74700], [95, 76500], [99, 79300]]
+requires = [{ quest = "Bone Voyage", why = "Fossil Island" }]
+note = "A group minigame on Fossil Island."
+
+[[method]]
+name = "Mining amethyst"
+level = 92
+intensity = "low"
+xp_each = 240
+rates = [[92, 20000], [99, 20000]]
+sell = "Amethyst"
+note = "Very AFK, in the Mining Guild. The guide gives 20,000-25,000."

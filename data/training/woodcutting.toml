@@ -1,0 +1,45 @@
+# Rates from https://oldschool.runescape.wiki/w/Pay-to-play_Woodcutting_training
+# (checked 2026-11-27). Wiki content is CC BY-NC-SA 3.0; see README.md.
+skill = "Woodcutting"
+guide = "https://oldschool.runescape.wiki/w/Pay-to-play_Woodcutting_training"
+
+[[method]]
+name = "Cutting teak trees"
+level = 35
+intensity = "low"
+xp_each = 85
+rates = [[35, 34000], [41, 42000], [50, 46000], [61, 65000], [71, 74000], [80, 80000], [90, 87000], [99, 93000]]
+note = "No tick manipulation, dropping the logs. Rates assume the best axe for the level."
+
+[[method]]
+name = "2-tick woodcutting teaks"
+level = 35
+intensity = "high"
+xp_each = 85
+rates = [[35, 78000], [41, 97000], [50, 108000], [61, 151000], [71, 172000], [80, 186000], [90, 201000], [99, 215000]]
+note = "Tick manipulation using monsters that attack you every two ticks. Click-intensive."
+
+[[method]]
+name = "1.5-tick woodcutting teaks on Fossil Island"
+level = 35
+intensity = "high"
+xp_each = 85
+rates = [[35, 93000], [41, 115000], [50, 126000], [61, 173000], [71, 194000], [80, 208000], [90, 222000], [99, 235000]]
+requires = [{ quest = "Bone Voyage", why = "Fossil Island hardwood patches" }]
+note = "The fastest Woodcutting, and very click-intensive."
+
+[[method]]
+name = "Cutting sulliuscep"
+level = 65
+intensity = "moderate"
+rates = [[65, 82700], [71, 86300], [80, 91600], [90, 97400], [99, 101900]]
+requires = [{ quest = "Bone Voyage", why = "Fossil Island" }]
+note = "Faster than teaks without tick manipulation from 65, and gives fossils."
+
+[[method]]
+name = "Cutting blisterwood"
+level = 62
+intensity = "low"
+rates = [[62, 69000], [90, 69000]]
+requires = [{ quest = "Sins of the Father", why = "Darkmeyer" }]
+note = "Very AFK: one tree that never runs out. The guide gives up to about 69,000 before 90."

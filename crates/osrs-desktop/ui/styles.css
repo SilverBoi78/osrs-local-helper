@@ -799,3 +799,24 @@ details.advanced > div { margin-top: 14px; }
 .account-check .banner { margin: 0; }
 .check-row > .segmented, .check-row > .btn { flex: none; }
 .segmented button { white-space: nowrap; }
+
+/* ---------- Plan ---------- */
+
+.plan-to { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; }
+.input.plan-target { width: 78px; height: 36px; }
+.plan-summary { margin: 0 0 14px; color: var(--text-muted); }
+.plan-summary b { color: var(--text); font-weight: 620; }
+.plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card.plan-card { margin: 0; padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+.plan-title { display: flex; flex-direction: column; font-weight: 620; }
+.plan-title .hint { font-weight: 400; }
+.plan-total { margin-top: 10px; font-size: 30px; font-weight: 680; letter-spacing: -0.02em; }
+.plan-total small { font-size: 13px; color: var(--text-faint); font-weight: 500; }
+.plan-gp { font-size: 13px; font-weight: 560; }
+.plan-route { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.plan-route li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; font-size: 13px; align-items: baseline; }
+.plan-route li.gap { color: var(--text-faint); }
+.plan-levels { color: var(--text-faint); font-size: 12px; }
+.plan-step { display: flex; flex-direction: column; min-width: 0; }
+.plan-step .link { text-align: left; padding: 0; }
+@media (max-width: 1000px) { .plan-grid { grid-template-columns: 1fr; } }

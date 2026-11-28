@@ -69,6 +69,7 @@ impl Toolbox for Assistant<'_> {
             "check_requirements" => self.check_requirements(&args).await,
             "wiki_search" => self.wiki_search(&args).await,
             "training_methods" => self.training_methods(&args).await,
+            "training_plan" => self.training_plan(&args).await,
             other => Err(format!("unknown tool {other}")),
         }
     }
@@ -159,6 +160,21 @@ pub fn specs() -> Vec<ToolSpec> {
                     "f2p": {"type": "boolean", "description": "Only free-to-play recipes."},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "How many to return (default 6)."}
                 }
+            }),
+        ),
+        ToolSpec::new(
+            "training_plan",
+            "Plan training one skill from the user's current level to a target level: the XP needed, three \
+             plans (fastest, cheapest, most AFK) with hours, GP cost or profit and which method to use at which \
+             levels, and better methods unlocking within a few levels. Use it for \"how do I get 99 woodcutting\", \
+             \"how much XP to 80 fishing\" or \"anything better unlocking soon\".",
+            json!({
+                "type": "object",
+                "properties": {
+                    "skill": {"type": "string", "description": "The skill, e.g. \"Woodcutting\"."},
+                    "target_level": {"type": "integer", "minimum": 2, "maximum": 99, "description": "The level to reach."}
+                },
+                "required": ["skill", "target_level"]
             }),
         ),
         ToolSpec::new(
@@ -826,6 +842,129 @@ impl Assistant<'_> {
         })
     }
 
+    async fn load_plan(
+        &self,
+        args: &Value,
+        default_target: u32,
+    ) -> Result<crate::plan::PlanView, String> {
+        let name = self.own_name()?;
+        let skill = str_arg(args, "skill").ok_or("missing skill")?;
+        if crate::training::skill_name(skill).is_none() {
+            return Err(format!("\"{skill}\" isn't a skill name."));
+        }
+        let target = args
+            .get("target_level")
+            .and_then(Value::as_u64)
+            .map(|t| t as u32)
+            .unwrap_or(default_target);
+        crate::plan::training_plan(self.hub, name, self.members, skill, target)
+            .await
+            .map_err(|e| store_message(&e, name))
+    }
+
+    async fn training_plan(&self, args: &Value) -> Result<ToolOutput, String> {
+        let view = self.load_plan(args, 99).await?;
+        let plan_json = |p: &osrs_engine::planner::Plan| {
+            let route: Vec<Value> = p
+                .segments
+                .iter()
+                .map(|s| match &s.method {
+                    Some(m) => json!({
+                        "method": m.name,
+                        "levels": format!("{}-{}", s.from_level, s.to_level),
+                        "hours": round1(s.hours.unwrap_or_default()),
+                        "xp_per_hour_at_start": (m.xp_per_hour(s.from_level).round() as i64),
+                        "effort": intensity_name(m.intensity),
+                    }),
+                    None => json!({
+                        "method": "no method in the app's data for these levels",
+                        "levels": format!("{}-{}", s.from_level, s.to_level),
+                    }),
+                })
+                .collect();
+            let mut out = Map::new();
+            out.insert("total_hours".into(), round1(p.hours).into());
+            if p.gp >= 0.0 {
+                out.insert("total_profit".into(), (p.gp.round() as i64).into());
+            } else {
+                out.insert("total_cost".into(), (-p.gp.round() as i64).into());
+            }
+            out.insert("route".into(), Value::Array(route));
+            if p.incomplete {
+                out.insert(
+                    "note".into(),
+                    "Some levels have no method in the data; hours cover the rest only.".into(),
+                );
+            }
+            Value::Object(out)
+        };
+        let mut out = Map::new();
+        out.insert("skill".into(), view.skill.clone().into());
+        out.insert("current_level".into(), view.current_level.into());
+        out.insert("target_level".into(), view.target_level.into());
+        out.insert("xp_needed".into(), view.xp_needed.into());
+        if view.methods == 0 {
+            out.insert(
+                "note".into(),
+                format!(
+                    "The app has no training methods for {} yet, only the XP needed.",
+                    view.skill
+                )
+                .into(),
+            );
+        } else {
+            out.insert("fastest".into(), plan_json(&view.fastest));
+            out.insert("cheapest".into(), plan_json(&view.cheapest));
+            out.insert("most_afk".into(), plan_json(&view.afk));
+        }
+        if !view.unlocks.is_empty() {
+            out.insert(
+                "unlocks_soon".into(),
+                view.unlocks
+                    .iter()
+                    .map(|u| {
+                        json!({
+                            "method": u.method.name,
+                            "levels_away": u.levels_away,
+                            "xp_per_hour": u.xp_per_hour.round() as i64,
+                            "best_now_xp_per_hour": u.best_now_xp_per_hour.round() as i64,
+                        })
+                    })
+                    .collect(),
+            );
+        }
+        if !view.excluded.is_empty() {
+            out.insert(
+                "left_out".into(),
+                view.excluded
+                    .iter()
+                    .map(|e| format!("{} ({})", e.name, e.reason))
+                    .collect(),
+            );
+        }
+        out.insert(
+            "how_to_read".into(),
+            "Hours assume the XP rates in the wiki's training guides (with the gear they assume) or the app's \
+             estimate for crafting-type recipes. Profit or cost is at today's GE prices."
+                .into(),
+        );
+        let summary = if view.methods == 0 {
+            format!(
+                "{} {}→{} · no methods yet",
+                view.skill, view.current_level, view.target_level
+            )
+        } else {
+            format!(
+                "{} {}→{} · fastest {:.1} h",
+                view.skill, view.current_level, view.target_level, view.fastest.hours
+            )
+        };
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
     async fn wiki_search(&self, args: &Value) -> Result<ToolOutput, String> {
         let query = str_arg(args, "query").ok_or("missing query")?;
         let found = self
@@ -1090,6 +1229,7 @@ pub fn system_prompt(summary: &str) -> String {
          - When you recommend something, include its wiki link from the tool result.\n\
          - If a follow-up needs data you don't have above, call a tool instead of guessing.\n\
          - For a named money-making method, use check_requirements, not wiki_search: it has this account's numbers.\n\
+         - For reaching a level (\"how do I get 99 fishing\"), use training_plan and compare its three plans.\n\
          - When the user asks how to do a method or whether to go for it, give concrete steps from the tool result: what to buy and how many (mind the buy limit), the instant price versus a cheaper buy offer, the tools or facility needed, and what to sell for. Say that prices move, and to check the Prices screen before buying a lot.\n\
          - Think it through like an experienced player. For training while making money, use training_methods (leave skill out to search every skill rather than asking which one); if nothing fits, call it again allowing a small loss or with goal xp, and weigh the trade-offs (GP per hour vs XP per hour, market warnings, what it needs) before recommending.\n\
          - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\
@@ -1108,6 +1248,7 @@ pub enum Slash {
     Item(String),
     Wiki(String),
     Train { skill: Option<String>, xp: bool },
+    Plan { skill: String, target: u32 },
 }
 
 impl Slash {
@@ -1138,6 +1279,19 @@ impl Slash {
             "price" | "ge" => need("item", "/price abyssal whip").map(Slash::Price),
             "item" | "alch" => need("item", "/item rune platebody").map(Slash::Item),
             "wiki" => need("page", "/wiki vorkath").map(Slash::Wiki),
+            "plan" => {
+                let words: Vec<&str> = arg.split_whitespace().collect();
+                let target = words.last().and_then(|w| w.parse::<u32>().ok());
+                let skill =
+                    words[..words.len().saturating_sub(target.is_some() as usize)].join(" ");
+                match (crate::training::skill_name(&skill), target) {
+                    (Some(skill), Some(target)) => Ok(Slash::Plan {
+                        skill: skill.to_string(),
+                        target,
+                    }),
+                    _ => Err("Tell me the skill and level, like `/plan woodcutting 99`.".into()),
+                }
+            }
             "train" => {
                 let words: Vec<&str> = arg.split_whitespace().collect();
                 let xp = words.iter().any(|w| w.eq_ignore_ascii_case("xp"));
@@ -1168,6 +1322,10 @@ impl Slash {
             Slash::Price(item) => ("price_lookup", json!({ "item": item })),
             Slash::Item(item) => ("item_info", json!({ "item": item })),
             Slash::Wiki(q) => ("wiki_search", json!({ "query": q })),
+            Slash::Plan { skill, target } => (
+                "training_plan",
+                json!({"skill": skill, "target_level": target}),
+            ),
             Slash::Train { skill, xp } => (
                 "training_methods",
                 json!({"skill": skill, "goal": if *xp { "xp" } else { "profit" }}),
@@ -1181,6 +1339,7 @@ pub const SLASH_HELP: &str = "These work without the AI model:\n\
 - `/price <item>` live GE price\n\
 - `/item <item>` alch values and item facts\n\
 - `/player [name]` stats for you or someone else\n\
+- `/plan <skill> <level>` fastest, cheapest and most AFK way there\n\
 - `/train <skill>` train without losing money (add `xp` for fastest XP)\n\
 - `/wiki <topic>` search the wiki";
 
@@ -1374,6 +1533,52 @@ pub fn render(tool: &str, v: &Value) -> String {
                 s("prices_updated")
             ));
         }
+        "training_plan" => {
+            out.push_str(&format!(
+                "**{} {} → {}** · {} XP to go\n",
+                s("skill"),
+                v["current_level"],
+                v["target_level"],
+                crate::format::thousands(v["xp_needed"].as_u64().unwrap_or_default())
+            ));
+            for (key, label) in [
+                ("fastest", "Fastest"),
+                ("cheapest", "Cheapest"),
+                ("most_afk", "Most AFK"),
+            ] {
+                let Some(p) = v.get(key) else { continue };
+                let money = p
+                    .get("total_profit")
+                    .and_then(num)
+                    .map(|g| format!("+{}", gp(g)))
+                    .or_else(|| {
+                        p.get("total_cost")
+                            .and_then(num)
+                            .map(|c| format!("-{}", gp(c)))
+                    })
+                    .unwrap_or_default();
+                let route: Vec<String> = p["route"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|r| {
+                        format!(
+                            "{} ({})",
+                            r["method"].as_str().unwrap_or_default(),
+                            r["levels"].as_str().unwrap_or_default()
+                        )
+                    })
+                    .collect();
+                out.push_str(&format!(
+                    "\n- **{label}:** {} h · {money} gp\n  {}\n",
+                    p["total_hours"],
+                    route.join(" → ")
+                ));
+            }
+            if let Some(note) = v.get("note").and_then(Value::as_str) {
+                out.push_str(&format!("\n{note}\n"));
+            }
+        }
         "wiki_search" => {
             for r in v["results"].as_array().into_iter().flatten() {
                 out.push_str(&format!(
@@ -1419,6 +1624,14 @@ mod tests {
             }))
         );
         assert!(matches!(Slash::parse("/train dancing"), Some(Err(_))));
+        assert_eq!(
+            Slash::parse("/plan wc 99"),
+            Some(Ok(Slash::Plan {
+                skill: "Woodcutting".into(),
+                target: 99
+            }))
+        );
+        assert!(matches!(Slash::parse("/plan woodcutting"), Some(Err(_))));
     }
 
     #[test]

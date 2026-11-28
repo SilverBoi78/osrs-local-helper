@@ -6,6 +6,7 @@
 pub mod combat;
 pub mod ge;
 pub mod money;
+pub mod planner;
 pub mod skills;
 pub mod training;
 pub mod xp;

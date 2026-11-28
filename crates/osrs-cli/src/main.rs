@@ -4,6 +4,7 @@
 mod ai;
 mod chat;
 mod money;
+mod plan;
 mod train;
 
 use std::path::Path;
@@ -79,6 +80,14 @@ enum Command {
         /// Ignore the cache and fetch fresh stats and prices.
         #[arg(long)]
         refresh: bool,
+    },
+    /// Plan training from your current level to a target: fastest, cheapest
+    /// and most AFK.
+    Plan {
+        /// Skill, e.g. woodcutting or fletching.
+        skill: String,
+        /// Target level, e.g. 99.
+        target: u32,
     },
     /// Ask questions in plain English, answered by your local AI model.
     ///
@@ -234,6 +243,21 @@ async fn main() -> Result<()> {
                 refresh,
             };
             train::train(&hub(&config)?, &name, config.player.is_member(), args).await
+        }
+        Command::Plan { skill, target } => {
+            let name = config
+                .player
+                .name
+                .clone()
+                .context("no player name set; run `osrs config player <name>`")?;
+            plan::plan(
+                &hub(&config)?,
+                &name,
+                config.player.is_member(),
+                &skill,
+                target,
+            )
+            .await
         }
         Command::Chat {
             question,

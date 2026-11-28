@@ -22,6 +22,7 @@ export const api = {
   updateWikiGuides: () => invoke("update_wiki_guides"),
   setMembers: (members) => invoke("set_members", { members }),
   accountCheck: () => invoke("account_check"),
+  trainingPlan: (skill, target) => invoke("training_plan", { skill, target }),
   trainingReport: (skill, goal, maxLossPerXp, force = false) =>
     invoke("training_report", { skill, goal, maxLossPerXp, force }),
   /** Download a model; `onProgress` gets {status, completed, total, done}. */

@@ -5,6 +5,7 @@ import { onboarding } from "./views/onboarding.js";
 import { overview } from "./views/overview.js";
 import { money } from "./views/money.js";
 import { chat } from "./views/chat.js";
+import { plan } from "./views/plan.js";
 import { prices } from "./views/prices.js";
 import { settings } from "./views/settings.js";
 
@@ -14,6 +15,7 @@ const routes = {
   overview: { label: "Overview", icon: icons.home, view: overview },
   chat: { label: "Ask", icon: icons.chat, view: chat },
   money: { label: "Money", icon: icons.trend, view: money },
+  plan: { label: "Plan", icon: icons.flag, view: plan },
   prices: { label: "Prices", icon: icons.coins, view: prices },
   settings: { label: "Settings", icon: icons.sliders, view: settings },
 };
@@ -30,6 +32,7 @@ const ctx = {
   pricesAt: null,
   moneyTab: "money",
   train: null,
+  plan: null,
   navigate,
   updateSidebar,
   rescanModels,

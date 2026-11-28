@@ -142,6 +142,8 @@ export async function mock(cmd, args = {}) {
       state.endpoint = args.baseUrl; state.model = args.model;
       return null;
     }
+    case "training_plan":
+      return samplePlan(args);
     case "account_check":
       return { accountType: "normal", accountLabel: "Normal account", likelyMember: true, members: true, wikisyncSyncedAt: null };
     case "training_report":
@@ -208,5 +210,22 @@ function sampleTraining({ skill, goal }) {
       unlocksSoon: skill && skill !== "Fletching" ? [] : [opt("Magic shortbow (u)", "Fletching", 80, 1.2, 150000, 140000, { missing: "2 more Fletching levels" })],
       considered: 40, notTradeable: 3, noMarket: 1, tooCostly: 5, unknownLevels: [],
     },
+  };
+}
+
+function samplePlan({ skill, target }) {
+  const m = (name, level, intensity, xp) => ({ name, level, intensity, rates: [[level, xp]], gpPerXp: 0, wiki: "https://oldschool.runescape.wiki/", note: null, source: "guide" });
+  const teak = m("Cutting teak trees", 35, "low", 60000);
+  const tick = m("2-tick woodcutting teaks", 35, "high", 160000);
+  const seg = (method, from, to, hours) => ({ method, fromLevel: from, toLevel: to, xp: 1, hours, gp: 0 });
+  const p = (goal, segments) => ({ goal, segments, totalXp: 12978782, hours: segments.reduce((a, s) => a + s.hours, 0), gp: 0, incomplete: false });
+  return {
+    player: state.player, skill, currentLevel: 44, currentXp: 56000, xpEstimated: false, targetLevel: target, xpNeeded: 12978782,
+    fastest: p("fastest", [seg(tick, 44, 99, 66.0)]),
+    cheapest: p("cheapest", [seg(tick, 44, 99, 66.0)]),
+    afk: p("afk", [seg(teak, 44, 99, 152.7)]),
+    unlocks: [],
+    excluded: [{ name: "1.5-tick woodcutting teaks on Fossil Island", reason: "finish Bone Voyage first" }],
+    methods: 3, pricesFetchedAt: now() - 60,
   };
 }
