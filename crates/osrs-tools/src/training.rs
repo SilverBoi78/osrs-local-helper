@@ -100,7 +100,7 @@ pub async fn training_report(
     let account = Account::new(&player.value, sync.as_ref(), members);
     let mapping = hub.mapping(Refresh::IfStale).await?;
     let latest = hub.latest(refresh).await?;
-    let hour = hub.one_hour(refresh).await?;
+    let hour = hub.recent_hour(refresh).await?;
     let prices = PriceBook::new(&mapping.value, &latest.value, &hour.value.data);
 
     let raw = hub.recipes().await?;

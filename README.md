@@ -29,6 +29,7 @@ It reads your public stats, live Grand Exchange prices and wiki data, works out 
 | Quests and diaries through [WikiSync](https://oldschool.runescape.wiki/w/RS:SYNC), so quest-locked methods count | More account types (ironman modes are out of scope for now) |
 | Your stats from the hiscores: levels, XP, combat level, boss kills, clues | |
 | Live GE prices: instant buy/sell, flip margin after tax, hourly volume, buy limit | |
+| **Live prices**: refreshed every 5 minutes while the app is open; lists re-rank themselves and show what moved (▲ ▼), and averages cover the real last hour | |
 | Works offline from a local cache, and tells you how old the data is | |
 | Picks and downloads a local AI model that fits your GPU (Ollama or LM Studio) | |
 
@@ -161,7 +162,7 @@ We want the app to run well everywhere, but we can only test what we own. If you
 ## Privacy and fair use
 
 - Everything is stored on your computer in a local SQLite file. Nothing about you is sent anywhere except the public lookups themselves: your RuneScape name to the official hiscores, and item price requests to the OSRS Wiki.
-- Requests use bulk endpoints, are cached hard, and carry a User-Agent that names this project, as the [wiki's API guidelines](https://oldschool.runescape.wiki/w/RuneScape:Real-time_Prices) ask.
+- Requests use bulk endpoints, are cached hard (while the app is open, prices refresh with one small request every 5 minutes), and carry a User-Agent that names this project, as the [wiki's API guidelines](https://oldschool.runescape.wiki/w/RuneScape:Real-time_Prices) ask.
 - The app **never touches the game client**: no memory reading, no overlays, no input automation. It only uses public web data and data you choose to share.
 
 ## Credits and licence

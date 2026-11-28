@@ -94,3 +94,57 @@ async fn price_lookup_combines_bulk_endpoints_once() {
     assert!(hub.price(999_999, Refresh::IfStale).await.is_err());
     // `expect(1)` on each mock checks the bulk endpoints were hit only once.
 }
+
+/// A responder for `/5m`: the newest block (no timestamp) or a past one.
+struct FiveMinute {
+    newest: i64,
+    calls: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl wiremock::Respond for FiveMinute {
+    fn respond(&self, req: &wiremock::Request) -> ResponseTemplate {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let ts = req
+            .url
+            .query_pairs()
+            .find(|(k, _)| k == "timestamp")
+            .and_then(|(_, v)| v.parse().ok())
+            .unwrap_or(self.newest);
+        // Item 1 trades 10 times a block; its price rises 1 gp per block.
+        let price = 100 + (ts - (self.newest - 3300)) / 300;
+        ResponseTemplate::new(200).set_body_string(format!(
+            r#"{{"timestamp":{ts},"data":{{"1":{{"avgHighPrice":{price},"highPriceVolume":10,"avgLowPrice":{price},"lowPriceVolume":0}}}}}}"#
+        ))
+    }
+}
+
+#[tokio::test]
+async fn recent_hour_rolls_twelve_five_minute_blocks() {
+    let server = MockServer::start().await;
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    Mock::given(method("GET"))
+        .and(path("/5m"))
+        .respond_with(FiveMinute {
+            newest: 36_000,
+            calls: calls.clone(),
+        })
+        .mount(&server)
+        .await;
+
+    let hub = hub(&server);
+    let hour = hub.recent_hour(Refresh::IfStale).await.unwrap();
+    let p = hour.value.data[&1];
+    // Prices 100..=111 over twelve blocks, equal volume: average 105.5.
+    assert_eq!(p.avg_high_price, Some(105.5));
+    assert_eq!(p.high_price_volume, 120);
+    assert_eq!(hour.value.timestamp, Some(36_000 - 3300));
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 12);
+
+    // Within 5 minutes: from memory, no requests.
+    hub.recent_hour(Refresh::IfStale).await.unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 12);
+
+    // A refresh fetches only the newest block; the rest come from the cache.
+    hub.recent_hour(Refresh::Force).await.unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 13);
+}

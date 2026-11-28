@@ -64,6 +64,7 @@ export function prices(ctx) {
   );
 
   if (ctx.lastItemId) show(ctx.lastItemId, false);
+  ctx.onPrices = () => ctx.lastItemId && show(ctx.lastItemId, false);
   setTimeout(() => input.focus(), 50);
   return page;
 

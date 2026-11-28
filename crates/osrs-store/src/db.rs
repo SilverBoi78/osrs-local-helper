@@ -90,6 +90,12 @@ impl Store {
         Ok(())
     }
 
+    pub fn cache_delete(&self, key: &str) -> Result<()> {
+        self.conn()
+            .execute("DELETE FROM cache WHERE key = ?1", params![key])?;
+        Ok(())
+    }
+
     /// Remove every cached response. Stat history is kept.
     pub fn clear_cache(&self) -> Result<()> {
         self.conn().execute("DELETE FROM cache", [])?;

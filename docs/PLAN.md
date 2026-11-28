@@ -10,6 +10,7 @@ Nov 25, 2026 · @Antulio
 > - Install: `scripts/install.sh` / `install.ps1` build from source until 1.0 (no published releases before then); `install-ai` uses LM Studio if present, otherwise Ollama; the app picks and downloads the model.
 > - Status: phases 0 to 3 done. Phase 3: `osrs chat` and the desktop Ask screen, six tools, slash commands, and a 52-question offline eval (`osrs-eval`); Gemma 4 E4B scores 98% tool choice with no made-up numbers and is the recommended model (Qwen3.8 27B: 100% tools, about 2 answers with self-computed numbers; Bonsai 27B: 83%). Phase 2: 38 hand-checked methods in `data/money` plus an on-device import of the wiki's ~650 guides (`osrs data update`), with golden tests for a maxed, a mid-level and a fresh free-to-play account.
 > - Pulled forward from phase 5: **Train and earn** (`osrs train`, the `training_methods` chat tool and a Money screen tab). Every wiki recipe the player can make, priced live with GP per XP, XP and GP per hour capped by buy limits and market volume. Recipes download on the player's computer, like the money guides.
+> - Live prices: "last hour" averages are built from the twelve newest 5-minute blocks (the API's own hourly block can be two hours old), refreshed every 5 minutes in the background while the app is open; the lists re-rank and mark what moved.
 > - Cross-platform: the app only talks HTTP to the model runner, so GPU support (CUDA, ROCm, Vulkan, Metal, CPU) comes from Ollama / LM Studio / llama.cpp. We're asking the community for platform reports.
 
 ## Overview

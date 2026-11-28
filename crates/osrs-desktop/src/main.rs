@@ -4,6 +4,33 @@
 mod commands;
 mod state;
 
+use std::time::Duration;
+
+use tauri::{Emitter, Manager};
+
+/// How often prices refresh while the app is open. The prices API publishes
+/// a new 5-minute block every 5 minutes; one bulk request each time.
+const PRICE_REFRESH: Duration = Duration::from_secs(5 * 60);
+
+/// Keep prices fresh in the background and tell the open screen, so lists
+/// re-rank themselves and the chat always answers with current numbers.
+async fn refresh_prices(app: tauri::AppHandle) {
+    loop {
+        let state = app.state::<state::AppState>();
+        let latest = state.hub.latest(osrs_store::Refresh::Force).await;
+        let hour = state.hub.recent_hour(osrs_store::Refresh::Force).await;
+        match (latest, hour) {
+            (Ok(latest), Ok(_)) => {
+                let _ = app.emit("prices-updated", latest.fetched_at);
+            }
+            (Err(err), _) | (_, Err(err)) => {
+                tracing::warn!(error = %err, "background price refresh failed; will retry");
+            }
+        }
+        tokio::time::sleep(PRICE_REFRESH).await;
+    }
+}
+
 fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -22,6 +49,10 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(state)
+        .setup(|app| {
+            tauri::async_runtime::spawn(refresh_prices(app.handle().clone()));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::set_player,

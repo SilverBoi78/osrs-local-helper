@@ -2,7 +2,7 @@
 // can be trained without losing money. All numbers come from the engine.
 
 import { api } from "../api.js";
-import { ago, busy, fmt, h, icon } from "../dom.js";
+import { busy, clock, fmt, h, icon, moveBadge, rankMoves } from "../dom.js";
 import { icons } from "../icons.js";
 
 const TRAIN_SKILLS = [
@@ -64,7 +64,12 @@ export function trainPanel(ctx, page) {
     body,
   );
   body.append(h("div", { class: "skeleton", style: { height: "320px" } }));
+  const ranks = new Map();
+  let moves = new Map();
+  const keyOf = (o) => `${o.name}|${o.skill}`;
   load(false);
+  // New prices arrive every 5 minutes; re-rank in place.
+  ctx.onPrices = () => load(false, true);
 
   function segmented(options, get, set) {
     const el = h("div", { class: "segmented" });
@@ -89,15 +94,18 @@ export function trainPanel(ctx, page) {
     return el;
   }
 
-  async function load(force) {
+  async function load(force, live = false) {
     const asked = `${state.skill}|${state.goal}|${state.loss}`;
-    body.style.opacity = "0.55";
+    if (!live) body.style.opacity = "0.55";
     try {
       const allowed = state.goal === "xp" ? state.loss : 0;
       const view = await api.trainingReport(state.skill || null, state.goal, allowed, force);
       // A newer choice may have been made while this one loaded.
       if (asked !== `${state.skill}|${state.goal}|${state.loss}`) return;
-      if (view) draw(view);
+      if (!view) return;
+      const found = rankMoves(ranks, view.report.options.map(keyOf));
+      moves = live ? found : new Map();
+      draw(view);
     } catch (err) {
       body.replaceChildren(
         h("div", { class: "card empty" }, icon(icons.cloudOff), h("h3", {}, "Couldn't price the recipes"), h("p", {}, String(err))),
@@ -109,7 +117,9 @@ export function trainPanel(ctx, page) {
 
   function draw(view) {
     const r = view.report;
-    updated.textContent = `Prices ${ago(view.pricesFetchedAt)}`;
+    updated.replaceChildren(
+      h("span", { class: "live", title: "Prices refresh every 5 minutes while the app is open" }, h("span", { class: "dot on" }), `Prices ${clock(view.pricesFetchedAt)}`),
+    );
     const parts = [];
     const levelNote = view.skill
       ? view.level != null
@@ -199,6 +209,7 @@ export function trainPanel(ctx, page) {
             "span",
             { class: "money-name" },
             o.name,
+            !o.missing && moveBadge(moves.get(keyOf(o))),
             perXp(o),
             o.warnings.length > 0 && h("span", { class: "warn-dot", title: o.warnings.join("\n") }, icon(icons.alert)),
           ),

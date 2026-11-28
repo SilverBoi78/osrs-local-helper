@@ -72,3 +72,42 @@ export async function busy(button, work) {
     button.classList.remove("spin");
   }
 }
+
+/** "6:42 PM" from unix seconds. */
+export function clock(unix) {
+  if (!unix) return "";
+  return new Date(unix * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * Track list positions between price updates. `prev` maps key -> index from
+ * the last draw; returns key -> movement ("new", or places moved up when
+ * positive), then remembers the new order.
+ */
+export function rankMoves(prev, keys) {
+  const moves = new Map();
+  if (prev.size) {
+    keys.forEach((k, i) => {
+      const before = prev.get(k);
+      if (before == null) moves.set(k, "new");
+      else if (before !== i) moves.set(k, before - i);
+    });
+  }
+  prev.clear();
+  keys.forEach((k, i) => prev.set(k, i));
+  return moves;
+}
+
+/** A small ▲2 / ▼1 / new marker for a list row. */
+export function moveBadge(move) {
+  if (move == null) return null;
+  if (move === "new") {
+    return h("span", { class: "move new", title: "New in the list since the last price update" }, "new");
+  }
+  const up = move > 0;
+  return h(
+    "span",
+    { class: `move ${up ? "up" : "down"}`, title: `${up ? "Up" : "Down"} ${Math.abs(move)} since the last price update` },
+    `${up ? "▲" : "▼"}${Math.abs(move)}`,
+  );
+}

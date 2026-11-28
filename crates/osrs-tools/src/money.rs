@@ -66,7 +66,7 @@ pub async fn load(
 
     let mapping = hub.mapping(Refresh::IfStale).await?;
     let latest = hub.latest(refresh).await?;
-    let hour = hub.one_hour(refresh).await?;
+    let hour = hub.recent_hour(refresh).await?;
     let prices = PriceBook::new(&mapping.value, &latest.value, &hour.value.data);
 
     let curated = money::curated().map_err(StoreError::Invalid)?;

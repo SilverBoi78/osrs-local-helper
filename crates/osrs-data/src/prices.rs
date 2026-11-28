@@ -123,9 +123,66 @@ impl PricesClient {
         get_json(self.get("5m")).await
     }
 
-    /// 1-hour averages and volume for every item.
+    /// The 5-minute block starting at `timestamp` (unix seconds, a multiple
+    /// of 300), for building a rolling average.
+    pub async fn five_minute_at(&self, timestamp: i64) -> Result<AverageSnapshot> {
+        let ts = timestamp.to_string();
+        get_json(self.get("5m").query(&[("timestamp", ts.as_str())])).await
+    }
+
+    /// 1-hour averages and volume for every item. The API publishes these
+    /// once an hour, so the newest block can be up to two hours old; prefer
+    /// a rolling average built with [`AverageSnapshot::combine`].
     pub async fn one_hour(&self) -> Result<AverageSnapshot> {
         get_json(self.get("1h")).await
+    }
+}
+
+impl AverageSnapshot {
+    /// Merge consecutive blocks (say, twelve 5-minute blocks) into one
+    /// volume-weighted average. The result's timestamp is the earliest
+    /// block's start.
+    pub fn combine(blocks: &[AverageSnapshot]) -> AverageSnapshot {
+        #[derive(Default)]
+        struct Sum {
+            high: f64,
+            high_vol: u64,
+            low: f64,
+            low_vol: u64,
+        }
+        let mut sums: HashMap<u32, Sum> = HashMap::new();
+        for block in blocks {
+            for (id, p) in &block.data {
+                let s = sums.entry(*id).or_default();
+                if let Some(h) = p.avg_high_price.filter(|_| p.high_price_volume > 0) {
+                    s.high += h * p.high_price_volume as f64;
+                    s.high_vol += p.high_price_volume;
+                }
+                if let Some(l) = p.avg_low_price.filter(|_| p.low_price_volume > 0) {
+                    s.low += l * p.low_price_volume as f64;
+                    s.low_vol += p.low_price_volume;
+                }
+            }
+        }
+        let data = sums
+            .into_iter()
+            .filter(|(_, s)| s.high_vol + s.low_vol > 0)
+            .map(|(id, s)| {
+                (
+                    id,
+                    AveragePrice {
+                        avg_high_price: (s.high_vol > 0).then(|| s.high / s.high_vol as f64),
+                        high_price_volume: s.high_vol,
+                        avg_low_price: (s.low_vol > 0).then(|| s.low / s.low_vol as f64),
+                        low_price_volume: s.low_vol,
+                    },
+                )
+            })
+            .collect();
+        AverageSnapshot {
+            timestamp: blocks.iter().filter_map(|b| b.timestamp).min(),
+            data,
+        }
     }
 }
 
@@ -226,6 +283,32 @@ mod tests {
             value: None,
             icon: None,
         }
+    }
+
+    #[test]
+    fn blocks_combine_weighted_by_volume() {
+        let block = |ts, high: Option<f64>, hv, low: Option<f64>, lv| AverageSnapshot {
+            timestamp: Some(ts),
+            data: HashMap::from([(
+                1,
+                AveragePrice {
+                    avg_high_price: high,
+                    high_price_volume: hv,
+                    avg_low_price: low,
+                    low_price_volume: lv,
+                },
+            )]),
+        };
+        let hour = AverageSnapshot::combine(&[
+            block(600, Some(100.0), 3, Some(90.0), 1),
+            block(300, Some(120.0), 1, None, 0),
+            block(900, None, 0, None, 0),
+        ]);
+        let p = hour.data[&1];
+        assert_eq!(p.avg_high_price, Some(105.0), "(100*3 + 120*1) / 4");
+        assert_eq!(p.high_price_volume, 4);
+        assert_eq!(p.avg_low_price, Some(90.0));
+        assert_eq!(hour.timestamp, Some(300));
     }
 
     #[test]

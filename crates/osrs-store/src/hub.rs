@@ -96,6 +96,7 @@ pub struct Hub {
     mapping: Memo<Vec<ItemMapping>>,
     latest: Memo<HashMap<u32, LatestPrice>>,
     one_hour: Memo<AverageSnapshot>,
+    recent_hour: Memo<AverageSnapshot>,
     guides: Memo<Vec<WikiGuide>>,
     recipes: Memo<Vec<WikiRecipe>>,
 }
@@ -111,6 +112,7 @@ impl Hub {
             mapping: Mutex::default(),
             latest: Mutex::default(),
             one_hour: Mutex::default(),
+            recent_hour: Mutex::default(),
             guides: Mutex::default(),
             recipes: Mutex::default(),
         }
@@ -152,6 +154,7 @@ impl Hub {
         *lock(&self.mapping) = None;
         *lock(&self.latest) = None;
         *lock(&self.one_hour) = None;
+        *lock(&self.recent_hour) = None;
         *lock(&self.guides) = None;
         *lock(&self.recipes) = None;
         Ok(())
@@ -405,6 +408,73 @@ impl Hub {
         .await
     }
 
+    /// Volume-weighted averages over the last hour, built from the twelve
+    /// newest 5-minute blocks, so it is never more than about 5 minutes
+    /// behind (the API's own hourly block can be two hours old). Blocks are
+    /// kept in the cache, so after the first call each refresh is one small
+    /// request. Falls back to the API's hourly block if 5-minute data can't
+    /// be fetched.
+    pub async fn recent_hour(&self, refresh: Refresh) -> Result<Fresh<Arc<AverageSnapshot>>> {
+        if refresh == Refresh::IfStale
+            && let Some(hit) = lock(&self.recent_hour).as_ref()
+            && hit.origin != Origin::Stale
+            && now() - hit.fetched_at < ttl::LATEST
+        {
+            return Ok(Fresh {
+                origin: Origin::Cache,
+                ..hit.clone()
+            });
+        }
+        let newest = match self.prices.five_minute().await {
+            Ok(block) => block,
+            Err(err) => {
+                tracing::warn!(error = %err, "5-minute prices unavailable; using the hourly block");
+                return self.one_hour(refresh).await;
+            }
+        };
+        let Some(start) = newest.timestamp else {
+            return self.one_hour(refresh).await;
+        };
+        let t = now();
+        let mut blocks = vec![newest.clone()];
+        self.store.cache_put(
+            &format!("prices:5m:{start}"),
+            &serde_json::to_string(&newest)?,
+            t,
+        )?;
+        for k in 1..12 {
+            let ts = start - 300 * k;
+            let key = format!("prices:5m:{ts}");
+            if let Some(row) = self.store.cache_get(&key)?
+                && let Ok(block) = serde_json::from_str::<AverageSnapshot>(&row.value)
+            {
+                blocks.push(block);
+                continue;
+            }
+            match self.prices.five_minute_at(ts).await {
+                Ok(block) => {
+                    self.store
+                        .cache_put(&key, &serde_json::to_string(&block)?, t)?;
+                    blocks.push(block);
+                }
+                // A missing block only makes the window a little shorter.
+                Err(err) => tracing::warn!(%ts, error = %err, "couldn't fetch a 5-minute block"),
+            }
+        }
+        // Blocks that have left the window.
+        for k in 12..24 {
+            self.store
+                .cache_delete(&format!("prices:5m:{}", start - 300 * k))?;
+        }
+        let fresh = Fresh {
+            value: Arc::new(AverageSnapshot::combine(&blocks)),
+            fetched_at: t,
+            origin: Origin::Network,
+        };
+        *lock(&self.recent_hour) = Some(fresh.clone());
+        Ok(fresh)
+    }
+
     /// Items whose names best match `query`.
     pub async fn search_items(&self, query: &str, limit: usize) -> Result<Vec<ItemMapping>> {
         let mapping = self.mapping(Refresh::IfStale).await?;
@@ -424,7 +494,7 @@ impl Hub {
             .cloned()
             .ok_or(StoreError::UnknownItem(item_id))?;
         let latest = self.latest(refresh).await?;
-        let hour = self.one_hour(refresh).await?;
+        let hour = self.recent_hour(refresh).await?;
         Ok(PriceView {
             latest: latest.value.get(&item_id).copied(),
             latest_fetched_at: latest.fetched_at,

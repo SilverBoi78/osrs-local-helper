@@ -2,7 +2,7 @@
 // All numbers come from the engine; this file only lays them out.
 
 import { api } from "../api.js";
-import { ago, busy, fmt, h, icon } from "../dom.js";
+import { busy, clock, fmt, h, icon, moveBadge, rankMoves } from "../dom.js";
 import { icons } from "../icons.js";
 import { trainPanel } from "./train.js";
 
@@ -66,16 +66,25 @@ export function money(ctx) {
     body,
   );
 
+  // Positions from the last draw, to show what moved when prices update.
+  const ranks = new Map();
+  let moves = new Map();
+  const keyOf = (e) => `${e.method.id}:${e.status}`;
+
   if (ctx.money) draw(ctx.money);
   else body.append(h("div", { class: "skeleton", style: { height: "320px" } }));
   load(false);
+  // New prices arrive every 5 minutes; re-rank in place.
+  ctx.onPrices = () => load(false, true);
   return page;
 
-  async function load(force) {
+  async function load(force, live = false) {
     try {
       const view = await api.moneyReport(force, state.lowEffort);
       if (!view) return;
       if (!state.lowEffort) ctx.money = view;
+      const found = rankMoves(ranks, view.report.available.map(keyOf));
+      moves = live ? found : new Map();
       draw(view);
     } catch (err) {
       body.replaceChildren(
@@ -86,7 +95,9 @@ export function money(ctx) {
 
   function draw(view) {
     const r = view.report;
-    updated.textContent = `Prices ${ago(view.pricesFetchedAt)}`;
+    updated.replaceChildren(
+      h("span", { class: "live", title: "Prices refresh every 5 minutes while the app is open" }, h("span", { class: "dot on" }), `Prices ${clock(view.pricesFetchedAt)}`),
+    );
     const parts = [];
 
     if (!view.wikisyncSyncedAt && r.unconfirmed.length) {
@@ -180,6 +191,7 @@ export function money(ctx) {
             "span",
             { class: "money-name" },
             e.method.name,
+            e.status === "available" && moveBadge(moves.get(keyOf(e))),
             e.method.source === "wiki" && h("span", { class: "badge neutral", title: "Imported from the wiki; requirements read automatically" }, "wiki"),
             e.warnings.length > 0 && h("span", { class: "warn-dot", title: e.warnings.join("\n") }, icon(icons.alert)),
           ),
@@ -306,13 +318,16 @@ export function topPicks(ctx) {
     );
   };
   if (ctx.money) draw(ctx.money);
-  api.moneyReport(false, false).then(
-    (view) => {
-      ctx.money = view;
-      draw(view);
-    },
-    () => card.remove(),
-  );
+  const load = () =>
+    api.moneyReport(false, false).then(
+      (view) => {
+        ctx.money = view;
+        draw(view);
+      },
+      () => card.remove(),
+    );
+  load();
+  ctx.onPrices = load;
   return card;
 }
 

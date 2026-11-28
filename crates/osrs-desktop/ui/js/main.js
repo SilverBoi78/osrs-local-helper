@@ -26,6 +26,8 @@ const ctx = {
   lastItemId: null,
   money: null,
   chat: null,
+  onPrices: null,
+  pricesAt: null,
   moneyTab: "money",
   train: null,
   navigate,
@@ -90,6 +92,8 @@ function buildShell() {
 }
 
 function navigate(key) {
+  // The new screen registers its own handler for live price updates.
+  ctx.onPrices = null;
   for (const [k, btn] of Object.entries(navButtons)) btn.classList.toggle("active", k === key);
   main.scrollTop = 0;
   main.replaceChildren(routes[key].view(ctx));
@@ -126,6 +130,12 @@ async function rescanModels() {
   updateSidebar();
   return ctx.servers;
 }
+
+// The app refreshes prices every 5 minutes in the background and tells us.
+window.__TAURI__?.event.listen("prices-updated", (event) => {
+  ctx.pricesAt = event.payload;
+  ctx.onPrices?.();
+});
 
 start().catch((err) => {
   app.replaceChildren(
