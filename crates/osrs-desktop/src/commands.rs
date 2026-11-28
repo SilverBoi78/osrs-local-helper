@@ -589,3 +589,63 @@ pub async fn training_report(
     view.report.unlocks_soon.truncate(8);
     Ok(Some(view))
 }
+
+/// What onboarding shows about the account: its type, whether it looks like
+/// a member, and whether WikiSync shares its quests.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountCheck {
+    account_type: Option<osrs_data::AccountType>,
+    account_label: Option<&'static str>,
+    /// Trained a members-only skill at some point.
+    likely_member: bool,
+    members: bool,
+    wikisync_synced_at: Option<String>,
+}
+
+/// Skills only members can train.
+const MEMBERS_SKILLS: &[&str] = &[
+    "Agility",
+    "Herblore",
+    "Thieving",
+    "Fletching",
+    "Slayer",
+    "Farming",
+    "Construction",
+    "Hunter",
+    "Sailing",
+];
+
+#[tauri::command]
+pub async fn account_check(state: State<'_, AppState>) -> CmdResult<Option<AccountCheck>> {
+    let (name, members) = {
+        let c = state.config();
+        (c.player.name.clone(), c.player.is_member())
+    };
+    let Some(name) = name else { return Ok(None) };
+    let player = state
+        .hub
+        .player(&name, Refresh::IfStale)
+        .await
+        .map_err(|e| message(&e))?;
+    let likely_member = player
+        .value
+        .skills
+        .iter()
+        .any(|s| MEMBERS_SKILLS.contains(&s.name.as_str()) && s.level.is_some_and(|l| l > 1));
+    // Both lookups are optional: onboarding carries on without them.
+    let account_type = state.hub.account_type(&name).await.ok().map(|f| f.value);
+    let sync = state
+        .hub
+        .wikisync(&name, Refresh::Force)
+        .await
+        .ok()
+        .and_then(|f| f.value);
+    Ok(Some(AccountCheck {
+        account_label: account_type.map(|t| t.label()),
+        account_type,
+        likely_member,
+        members,
+        wikisync_synced_at: sync.map(|s| s.synced_at),
+    }))
+}

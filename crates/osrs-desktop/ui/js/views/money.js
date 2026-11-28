@@ -25,7 +25,21 @@ export function money(ctx) {
     trainPanel(ctx, page);
     return page;
   }
-  const state = { lowEffort: false, showAll: false, open: null };
+  const state = { lowEffort: false, showAll: false, open: null, category: "" };
+  let lastView = null;
+  const category = h(
+    "select",
+    { class: "select train-skill", "aria-label": "Type of method" },
+    h("option", { value: "" }, "All types"),
+    ["Combat", "Skilling", "Processing", "Collecting"].map((c) => h("option", { value: c }, c)),
+  );
+  category.addEventListener("change", () => {
+    state.category = category.value;
+    state.open = null;
+    if (lastView) draw(lastView);
+  });
+  // Only the chosen type, everywhere in the report.
+  const only = (list) => (state.category ? list.filter((e) => e.method.category === state.category) : list);
   const body = h("div");
   const updated = h("span");
   const refresh = h("button", { class: "btn ghost icon", title: "Refresh prices and stats" }, icon(icons.refresh));
@@ -62,7 +76,7 @@ export function money(ctx) {
       h("div", {}, h("h1", {}, "Money makers"), h("p", {}, "Ranked for your account at live Grand Exchange prices.")),
       h("div", { class: "hero-side" }, updated, refresh),
     ),
-    h("div", { class: "section-bar", style: { marginTop: 0 } }, effort),
+    h("div", { class: "section-bar train-bar", style: { marginTop: 0 } }, category, effort),
     body,
   );
 
@@ -94,7 +108,13 @@ export function money(ctx) {
   }
 
   function draw(view) {
-    const r = view.report;
+    lastView = view;
+    const r = {
+      ...view.report,
+      available: only(view.report.available),
+      unconfirmed: only(view.report.unconfirmed),
+      nearly: only(view.report.nearly),
+    };
     updated.replaceChildren(
       h("span", { class: "live", title: "Prices refresh every 5 minutes while the app is open" }, h("span", { class: "dot on" }), `Prices ${clock(view.pricesFetchedAt)}`),
     );

@@ -252,6 +252,17 @@ impl Hub {
         Ok(fresh)
     }
 
+    /// Whether the name is a normal account or an ironman of some kind.
+    /// Cached for a day: account types rarely change.
+    pub async fn account_type(&self, name: &str) -> Result<Fresh<osrs_data::AccountType>> {
+        let name = normalize_name(name)?;
+        let key = format!("account_type:{}", name.to_lowercase());
+        self.cached(&key, 24 * 60 * 60, Refresh::IfStale, || {
+            self.hiscores.account_type(&name)
+        })
+        .await
+    }
+
     /// Quests, diaries and levels the player shares through WikiSync, or
     /// `None` if they don't use it.
     pub async fn wikisync(&self, name: &str, refresh: Refresh) -> Result<Fresh<Option<SyncData>>> {

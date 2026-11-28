@@ -139,6 +139,28 @@ pub struct HiscoresClient {
     base: String,
 }
 
+/// Which kind of account a name belongs to, going by the hiscore boards it
+/// appears on. The helper supports normal accounts only for now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccountType {
+    Normal,
+    Ironman,
+    HardcoreIronman,
+    UltimateIronman,
+}
+
+impl AccountType {
+    pub fn label(self) -> &'static str {
+        match self {
+            AccountType::Normal => "Normal account",
+            AccountType::Ironman => "Ironman",
+            AccountType::HardcoreIronman => "Hardcore ironman",
+            AccountType::UltimateIronman => "Ultimate ironman",
+        }
+    }
+}
+
 impl HiscoresClient {
     pub fn new(http: reqwest::Client) -> Self {
         Self::with_base(http, DEFAULT_BASE)
@@ -149,6 +171,34 @@ impl HiscoresClient {
             http,
             base: base.into().trim_end_matches('/').to_string(),
         }
+    }
+
+    /// The same hiscores, another board ("ironman", "ultimate", ...).
+    fn board(&self, suffix: &str) -> Self {
+        Self::with_base(self.http.clone(), format!("{}_{suffix}", self.base))
+    }
+
+    async fn listed(&self, name: &str) -> Result<bool> {
+        match self.lookup(name).await {
+            Ok(_) => Ok(true),
+            Err(DataError::PlayerNotFound(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Ironmen of every kind are listed on the ironman board, so a normal
+    /// account costs one request; ironmen take up to two more.
+    pub async fn account_type(&self, name: &str) -> Result<AccountType> {
+        if !self.board("ironman").listed(name).await? {
+            return Ok(AccountType::Normal);
+        }
+        if self.board("ultimate").listed(name).await? {
+            return Ok(AccountType::UltimateIronman);
+        }
+        if self.board("hardcore_ironman").listed(name).await? {
+            return Ok(AccountType::HardcoreIronman);
+        }
+        Ok(AccountType::Ironman)
     }
 
     /// Fetch a player from the normal hiscores.

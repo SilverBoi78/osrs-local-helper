@@ -142,6 +142,8 @@ export async function mock(cmd, args = {}) {
       state.endpoint = args.baseUrl; state.model = args.model;
       return null;
     }
+    case "account_check":
+      return { accountType: "normal", accountLabel: "Normal account", likelyMember: true, members: true, wikisyncSyncedAt: null };
     case "training_report":
       return sampleTraining(args);
     case "chat_status":

@@ -175,3 +175,38 @@ async fn wiki_guides_page_through_bucket() {
     assert_eq!(guides.len(), 501);
     assert_eq!(guides[0].data["activity"], "G0");
 }
+
+#[tokio::test]
+async fn account_type_from_the_ironman_boards() {
+    use osrs_data::AccountType;
+    let server = MockServer::start().await;
+    let body = fixture("hiscores_lynx_titan.json");
+    // "Uim Guy" is on the ironman and ultimate boards; nobody else is.
+    for board in ["ironman", "ultimate"] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/m=hiscore_oldschool_{board}/index_lite.json"
+            )))
+            .and(query_param("player", "Uim Guy"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(body.clone()))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+
+    let hs = HiscoresClient::with_base(
+        client().unwrap(),
+        format!("{}/m=hiscore_oldschool", server.uri()),
+    );
+    assert_eq!(
+        hs.account_type("Uim Guy").await.unwrap(),
+        AccountType::UltimateIronman
+    );
+    assert_eq!(
+        hs.account_type("Main Guy").await.unwrap(),
+        AccountType::Normal
+    );
+}

@@ -785,3 +785,17 @@ details.advanced > div { margin-top: 14px; }
 .money-details .how { margin: 2px 0 16px; color: var(--text); line-height: 1.55; max-width: 680px; }
 .details-reqs { margin-top: 14px; }
 .reqs.inline { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+
+/* ---------- Onboarding: account check ---------- */
+
+.account-check { display: grid; gap: 12px; text-align: left; }
+.check-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised);
+}
+.check-row .hint { margin: 2px 0 0; }
+.check-title { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.check-title svg { width: 15px; height: 15px; }
+.account-check .banner { margin: 0; }
+.check-row > .segmented, .check-row > .btn { flex: none; }
+.segmented button { white-space: nowrap; }

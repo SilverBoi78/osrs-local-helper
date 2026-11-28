@@ -14,7 +14,7 @@ pub mod wikisync;
 pub use reqwest;
 
 pub use error::{DataError, Result};
-pub use hiscores::{ActivityEntry, HiscoresClient, Player, SkillEntry};
+pub use hiscores::{AccountType, ActivityEntry, HiscoresClient, Player, SkillEntry};
 pub use http::{USER_AGENT, client};
 pub use prices::{AveragePrice, ItemMapping, LatestPrice, PricesClient};
 pub use wiki::{WikiClient, WikiGuide, WikiPage, WikiRecipe};
