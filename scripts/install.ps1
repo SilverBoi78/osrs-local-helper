@@ -26,7 +26,7 @@
 
 .PARAMETER Prebuilt
   Download a ready-made build from GitHub Releases instead of building.
-  (Building from source is the default until version 1.0.)
+  (Building from source is the default, and also installs the `osrs` command.)
 .PARAMETER Ref
   Branch, tag or commit to build. Default: main.
 .PARAMETER WithAI
@@ -243,7 +243,7 @@ function Install-Prebuilt {
   try {
     $release = Invoke-RestMethod -UseBasicParsing "https://api.github.com/repos/$Repo/releases/latest"
   } catch {
-    Fail "no release has been published yet. The project stays in testing until 1.0, so build from source instead (the default)."
+    Fail "couldn't reach GitHub Releases. Check your connection, or build from source instead (the default)."
   }
   $asset = $release.assets | Where-Object { $_.name -like "*_x64-setup.exe" } | Select-Object -First 1
   if (-not $asset) { Fail "the latest release has no Windows installer. Build from source instead." }

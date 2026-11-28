@@ -20,7 +20,7 @@
 # Undo it all with scripts/uninstall.sh.
 #
 # Options:
-#   --from-source   Build from source (the default until version 1.0)
+#   --from-source   Build from source (the default; also installs the `osrs` command)
 #   --prebuilt      Download a ready-made build from GitHub Releases
 #   --ref NAME      Branch, tag or commit to build (default: main)
 #   --with-ai       Run the AI setup afterwards without asking
@@ -309,14 +309,14 @@ EOF
   ok "Installed: $app"
 }
 
-# ---------- prebuilt (after 1.0) ----------
+# ---------- prebuilt ----------
 
 install_prebuilt() {
   step "Looking for a ready-made build"
   local api="https://api.github.com/repos/$REPO/releases/latest" json
   if ! json="$(curl -fsSL "$api" 2>/dev/null)"; then
-    die "no release has been published yet. The project stays in testing until 1.0,
-       so build from source instead: run this script with --from-source (the default)."
+    die "couldn't reach GitHub Releases. Check your connection, or build from source
+       instead: run this script with --from-source (the default)."
   fi
   local pattern url
   if [ "$PLATFORM" = "linux" ]; then pattern='_amd64\.AppImage"'; else pattern='_universal\.dmg"'; fi

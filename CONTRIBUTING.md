@@ -24,7 +24,6 @@ data/eval        chat eval questions and the tool each should call
 data/training    XP rates by level for the planner, from the wiki's training guides
 data/bosses      boss requirements and recommended levels, from the wiki's strategy guides
 scripts/         install, AI setup and uninstall scripts (.sh and .ps1)
-docs/PLAN.md     the multi-phase plan
 ```
 
 The rule that keeps this maintainable: **the engine computes, the UI and the model only display.** No calculation belongs in JavaScript or in a prompt. Put it in a library crate where the CLI, the app and the chat all share it.
@@ -52,9 +51,21 @@ cargo run -p osrs-eval -- --model google/gemma-4-e4b          # first server fou
 cargo run -p osrs-eval -- --endpoint http://localhost:11434/v1 --model qwen3:8b
 ```
 
-Add `--verbose` to see every answer and `--out results.json` to save them. If your model scores well, add its `tested` line to [`data/models.toml`](data/models.toml) and its row to the README. Questions a model got wrong for you make good new cases.
+Add `--verbose` to see every answer and `--out results.json` to save them. If your model scores well, add its `tested` line to [`data/models.toml`](data/models.toml) and its row to the table below. Questions a model got wrong for you make good new cases.
 
-On Linux, the desktop crate needs the WebKitGTK packages listed in the README.
+Results so far (77 questions; "made-up numbers" are answers with a number no tool returned):
+
+| Model | Runner and GPU | Right tool | Right arguments | Made-up numbers | Median answer time |
+| --- | --- | --- | --- | --- | --- |
+| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 94% | 96% | 0 of 77 | 9.3 s |
+| Qwen3.8 27B ¹ | LM Studio, RX 9070 XT (partly on the CPU) | 100% | 100% | about 2 of 52 | 20.9 s |
+| Bonsai 27B ¹ | LM Studio, RX 9070 XT | 83% | 100% | 2 of 52 | 16.7 s |
+
+¹ Measured on the earlier 52-question set, before the training, planning and gear questions were added.
+
+As the app gains tools, small models pick slightly worse (97% with 7 tools, 94% now); the misses are mostly reaching for wiki search. Correct-looking arithmetic by the model still counts as made up: every number must come from the engine.
+
+On Linux, the desktop crate needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (WebKitGTK and friends).
 
 ## Working on the UI
 
