@@ -33,6 +33,10 @@ pub mod ttl {
 
 const GUIDES_KEY: &str = "wiki:money_guides";
 const RECIPES_KEY: &str = "wiki:recipes";
+const EQUIPMENT_KEY: &str = "wiki:equipment";
+const MONSTERS_KEY: &str = "wiki:monsters";
+/// Item descriptions change rarely; re-read them monthly.
+const LEAD_TTL: i64 = 30 * 24 * 60 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Refresh {
@@ -99,6 +103,8 @@ pub struct Hub {
     recent_hour: Memo<AverageSnapshot>,
     guides: Memo<Vec<WikiGuide>>,
     recipes: Memo<Vec<WikiRecipe>>,
+    equipment: Memo<Vec<serde_json::Value>>,
+    monsters: Memo<Vec<serde_json::Value>>,
 }
 
 impl Hub {
@@ -115,6 +121,8 @@ impl Hub {
             recent_hour: Mutex::default(),
             guides: Mutex::default(),
             recipes: Mutex::default(),
+            equipment: Mutex::default(),
+            monsters: Mutex::default(),
         }
     }
 
@@ -157,6 +165,8 @@ impl Hub {
         *lock(&self.recent_hour) = None;
         *lock(&self.guides) = None;
         *lock(&self.recipes) = None;
+        *lock(&self.equipment) = None;
+        *lock(&self.monsters) = None;
         Ok(())
     }
 
@@ -377,6 +387,103 @@ impl Hub {
         }
     }
 
+    /// A wiki table downloaded to this computer and refreshed weekly: from
+    /// memory, then the database, then the network (falling back to an old
+    /// copy when offline).
+    async fn weekly_table<F, Fut>(
+        &self,
+        memo: &Memo<Vec<serde_json::Value>>,
+        key: &str,
+        fetch: F,
+    ) -> Result<Fresh<Arc<Vec<serde_json::Value>>>>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = osrs_data::Result<Vec<serde_json::Value>>>,
+    {
+        if let Some(hit) = lock(memo).as_ref()
+            && now() - hit.fetched_at < ttl::GUIDES
+        {
+            return Ok(hit.clone());
+        }
+        if let Some(row) = self.store.cache_get(key)?
+            && now() - row.fetched_at < ttl::GUIDES
+            && let Ok(value) = serde_json::from_str(&row.value)
+        {
+            let fresh = Fresh {
+                value: Arc::new(value),
+                fetched_at: row.fetched_at,
+                origin: Origin::Cache,
+            };
+            *lock(memo) = Some(fresh.clone());
+            return Ok(fresh);
+        }
+        self.memoized(memo, key, ttl::GUIDES, Refresh::Force, fetch)
+            .await
+    }
+
+    /// Every piece of equipment's bonuses (the wiki's infobox_bonuses).
+    pub async fn equipment(&self) -> Result<Fresh<Arc<Vec<serde_json::Value>>>> {
+        let Some(client) = &self.wiki else {
+            return Err(StoreError::Invalid("no wiki client".into()));
+        };
+        self.weekly_table(&self.equipment, EQUIPMENT_KEY, || client.equipment())
+            .await
+    }
+
+    /// Every monster's combat stats (the wiki's infobox_monster).
+    pub async fn monsters(&self) -> Result<Fresh<Arc<Vec<serde_json::Value>>>> {
+        let Some(client) = &self.wiki else {
+            return Err(StoreError::Invalid("no wiki client".into()));
+        };
+        self.weekly_table(&self.monsters, MONSTERS_KEY, || client.monsters())
+            .await
+    }
+
+    /// The opening text of wiki pages (where an item's wear requirements are
+    /// written), by page title. Fetched 50 at a time and kept for a month.
+    pub async fn page_leads(&self, titles: &[String]) -> Result<HashMap<String, String>> {
+        let mut out = HashMap::new();
+        let mut missing = Vec::new();
+        let t = now();
+        for title in titles {
+            match self.store.cache_get(&format!("wiki:lead2:{title}"))? {
+                Some(row) if t - row.fetched_at < LEAD_TTL => {
+                    out.insert(title.clone(), row.value);
+                }
+                _ => missing.push(title.clone()),
+            }
+        }
+        if missing.is_empty() {
+            return Ok(out);
+        }
+        let Some(client) = &self.wiki else {
+            return Ok(out);
+        };
+        let texts = match client.page_texts(&missing).await {
+            Ok(texts) => texts,
+            Err(err) if err.is_transient() => {
+                tracing::warn!(error = %err, "couldn't fetch item descriptions");
+                return Ok(out);
+            }
+            Err(err) => return Err(err.into()),
+        };
+        for (title, text) in texts {
+            let lead = page_lead(&text);
+            self.store
+                .cache_put(&format!("wiki:lead2:{title}"), &lead, t)?;
+            out.insert(title, lead);
+        }
+        // Pages that don't exist get an empty entry, so they aren't asked for again.
+        for title in missing {
+            if let std::collections::hash_map::Entry::Vacant(slot) = out.entry(title.clone()) {
+                self.store
+                    .cache_put(&format!("wiki:lead2:{title}"), "", t)?;
+                slot.insert(String::new());
+            }
+        }
+        Ok(out)
+    }
+
     /// Search the wiki. Results are cached for a day.
     pub async fn wiki_search(&self, query: &str) -> Result<Fresh<Vec<WikiPage>>> {
         let Some(client) = &self.wiki else {
@@ -517,6 +624,62 @@ impl Hub {
     }
 }
 
+/// The prose at the top of a wiki page: info boxes (templates spanning
+/// several lines) removed, up to the first section heading. Short inline
+/// templates like `{{SCP|Attack|70}}` stay, since they carry requirements.
+fn page_lead(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        let bytes = rest.as_bytes();
+        let mut depth = 0usize;
+        let mut end = None;
+        let mut i = start;
+        while i + 1 < bytes.len() {
+            if bytes[i] == b'{' && bytes[i + 1] == b'{' {
+                depth += 1;
+                i += 2;
+            } else if bytes[i] == b'}' && bytes[i + 1] == b'}' {
+                depth = depth.saturating_sub(1);
+                i += 2;
+                if depth == 0 {
+                    end = Some(i);
+                    break;
+                }
+            } else {
+                i += 1;
+            }
+        }
+        let Some(end) = end else { break };
+        out.push_str(&rest[..start]);
+        let template = &rest[start..end];
+        if !template.contains('\n') {
+            out.push_str(template);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out.split("\n==")
+        .next()
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(3000)
+        .collect()
+}
+
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+mod lead_tests {
+    #[test]
+    fn info_boxes_are_removed_inline_templates_kept() {
+        let text = "{{Infobox Item\n|name = Whip\n|options = Wield\n}}\n{{Infobox Bonuses\n|astab = 0\n}}\nThe whip requires {{SCP|Attack|70}} to wield.\n==Uses==\nMore.";
+        assert_eq!(
+            super::page_lead(text),
+            "The whip requires {{SCP|Attack|70}} to wield."
+        );
+    }
 }

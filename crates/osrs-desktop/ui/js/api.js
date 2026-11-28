@@ -23,6 +23,13 @@ export const api = {
   setMembers: (members) => invoke("set_members", { members }),
   accountCheck: () => invoke("account_check"),
   trainingPlan: (skill, target) => invoke("training_plan", { skill, target }),
+  gearGet: () => invoke("gear_get"),
+  gearSearch: (slot, query) => invoke("gear_search", { slot, query }),
+  gearSet: (slot, item) => invoke("gear_set", { slot, item }),
+  combatSettings: (potion, unlockedPrayers) => invoke("combat_settings", { potion, unlockedPrayers }),
+  monsterSearch: (query) => invoke("monster_search", { query }),
+  gearDps: (monster, onTask) => invoke("gear_dps", { monster, onTask }),
+  gearUpgrades: (monster, budget, onTask) => invoke("gear_upgrades", { monster, budget, onTask }),
   trainingReport: (skill, goal, maxLossPerXp, force = false) =>
     invoke("training_report", { skill, goal, maxLossPerXp, force }),
   /** Download a model; `onProgress` gets {status, completed, total, done}. */

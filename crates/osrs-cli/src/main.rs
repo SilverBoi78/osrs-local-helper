@@ -3,6 +3,7 @@
 
 mod ai;
 mod chat;
+mod gear;
 mod money;
 mod plan;
 mod train;
@@ -81,6 +82,33 @@ enum Command {
         #[arg(long)]
         refresh: bool,
     },
+    /// Show or change the gear you wear (used for DPS and upgrades).
+    Gear {
+        #[command(subcommand)]
+        action: Option<GearAction>,
+    },
+    /// Your damage per second against a monster, with each attack style.
+    Dps {
+        /// Monster name, e.g. vorkath.
+        #[arg(required = true, num_args = 1..)]
+        monster: Vec<String>,
+        /// You're on a slayer task for it (slayer helm / black mask count).
+        #[arg(long)]
+        task: bool,
+        /// Try with this item swapped in (repeatable).
+        #[arg(long = "with")]
+        with: Vec<String>,
+    },
+    /// The best gear upgrades against a monster for a budget.
+    Upgrades {
+        #[arg(required = true, num_args = 1..)]
+        monster: Vec<String>,
+        /// Most to spend, e.g. 20m or 500k.
+        #[arg(long, default_value = "10m")]
+        budget: String,
+        #[arg(long)]
+        task: bool,
+    },
     /// Plan training from your current level to a target: fastest, cheapest
     /// and most AFK.
     Plan {
@@ -150,6 +178,20 @@ enum ConfigAction {
         endpoint: String,
         model: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum GearAction {
+    /// Show your gear and its total bonuses.
+    Show,
+    /// Put an item in a slot, e.g. `osrs gear set weapon abyssal whip`.
+    Set {
+        slot: String,
+        #[arg(required = true, num_args = 1..)]
+        item: Vec<String>,
+    },
+    /// Empty a slot.
+    Clear { slot: String },
 }
 
 #[derive(Subcommand)]
@@ -243,6 +285,35 @@ async fn main() -> Result<()> {
                 refresh,
             };
             train::train(&hub(&config)?, &name, config.player.is_member(), args).await
+        }
+        Command::Gear { action } => match action.unwrap_or(GearAction::Show) {
+            GearAction::Show => gear::show(&config, &hub(&config)?).await,
+            GearAction::Set { slot, item } => {
+                let hub = hub(&config)?;
+                gear::set(&mut config, &config_path, &hub, &slot, &item.join(" ")).await
+            }
+            GearAction::Clear { slot } => {
+                let key = osrs_tools::gear::slot_named(&slot)
+                    .map(|s| format!("{s:?}").to_lowercase())
+                    .context("not a gear slot")?;
+                config.gear.remove(&key);
+                save(&config, &config_path)?;
+                println!("{key}: empty");
+                Ok(())
+            }
+        },
+        Command::Dps {
+            monster,
+            task,
+            with,
+        } => gear::dps(&config, &hub(&config)?, &monster.join(" "), task, &with).await,
+        Command::Upgrades {
+            monster,
+            budget,
+            task,
+        } => {
+            let budget = osrs_llm::parse_amount(&budget).context("budget like 20m or 500k")?;
+            gear::upgrade(&config, &hub(&config)?, &monster.join(" "), budget, task).await
         }
         Command::Plan { skill, target } => {
             let name = config

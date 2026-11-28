@@ -43,7 +43,7 @@ lmstudio = "google/gemma-4-e4b"
 download_gb = 6.6
 min_memory_gb = 8
 note = "Quick, and calls the helper's tools reliably. Our pick for 8-16 GB graphics cards."
-tested = "97% tool choice, 96% arguments, no made-up numbers on 64 questions, 4.7 s median (LM Studio, RX 9070 XT, Nov 2026)"
+tested = "93% tool choice, 96% arguments, 1 of 69 answers with a number not from a tool, 5.3 s median (LM Studio, RX 9070 XT, Nov 2026)"
 
 [[model]]
 name = "Qwen3 14B"

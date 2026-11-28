@@ -6,6 +6,7 @@
 
 pub mod assistant;
 pub mod format;
+pub mod gear;
 pub mod money;
 pub mod plan;
 pub mod training;

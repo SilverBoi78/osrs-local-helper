@@ -293,6 +293,33 @@ ask = "Is there a better mining method unlocking soon for me?"
 tool = "training_plan"
 args = { skill = "Mining" }
 
+# --- Gear and DPS ---------------------------------------------------------------
+
+[[case]]
+ask = "What's my DPS against Vorkath?"
+tool = "dps"
+args = { monster = "vorkath" }
+
+[[case]]
+ask = "How fast can I kill an abyssal demon with my gear?"
+tool = "dps"
+args = { monster = "abyssal demon" }
+
+[[case]]
+ask = "Would a dragon battleaxe be better than my whip on Vorkath?"
+tool = "dps"
+args = { monster = "vorkath" }
+
+[[case]]
+ask = "What's the best gear upgrade I can buy for 20m for abyssal demons?"
+tool = "gear_upgrades"
+args = { monster = "abyssal demon", budget = 20000000 }
+
+[[case]]
+ask = "I have 5m, what should I upgrade for Zulrah?"
+tool = "gear_upgrades"
+args = { monster = "zulrah", budget = 5000000 }
+
 # --- Wiki -------------------------------------------------------------------
 
 [[case]]
@@ -317,7 +344,7 @@ args = { query = "monkey madness" }
 
 [[case]]
 ask = "What's the best weapon to use against Kalphite Queen?"
-tool = "wiki_search"
+tool = ["wiki_search", "dps"]
 args = { query = "kalphite queen" }
 
 # --- No tool needed ---------------------------------------------------------

@@ -13,6 +13,21 @@ pub struct Config {
     pub model: ModelConfig,
     pub storage: StorageConfig,
     pub sources: SourcesConfig,
+    /// What the player is wearing, by slot (head, cape, neck, ammo, weapon,
+    /// body, shield, legs, hands, feet, ring) -> item name.
+    pub gear: std::collections::BTreeMap<String, String>,
+    pub combat: CombatConfig,
+}
+
+/// Combat assumptions for DPS.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CombatConfig {
+    /// "none", "regular" or "super" (super attack/strength, super combat).
+    pub potion: Option<String>,
+    /// Prayers unlocked by scrolls, which the hiscores can't show:
+    /// "rigour", "augury", "deadeye", "mystic-vigour".
+    pub unlocked_prayers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

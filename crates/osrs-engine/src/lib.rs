@@ -4,7 +4,9 @@
 //! same in the CLI, the desktop app and the chat.
 
 pub mod combat;
+pub mod dps;
 pub mod ge;
+pub mod gear;
 pub mod money;
 pub mod planner;
 pub mod skills;

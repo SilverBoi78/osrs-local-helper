@@ -1,0 +1,58 @@
+{
+ "bucket": [
+  {
+   "page_name": "Vorkath",
+   "page_name_sub": "Vorkath#Post-quest",
+   "name": "Vorkath",
+   "version_anchor": "Post-quest",
+   "default_version": "",
+   "hitpoints": 750,
+   "defence_level": 214,
+   "magic_level": 150,
+   "stab_defence_bonus": 26,
+   "slash_defence_bonus": 108,
+   "crush_defence_bonus": 108,
+   "magic_defence_bonus": 240,
+   "range_defence_bonus": 26,
+   "attribute": [
+    "dragon",
+    "undead",
+    "fiery"
+   ]
+  },
+  {
+   "page_name": "Abyssal demon",
+   "page_name_sub": "Abyssal demon#Standard",
+   "name": "Abyssal demon",
+   "version_anchor": "Standard",
+   "default_version": "",
+   "hitpoints": 150,
+   "defence_level": 135,
+   "magic_level": 1,
+   "stab_defence_bonus": 20,
+   "slash_defence_bonus": 20,
+   "crush_defence_bonus": 20,
+   "magic_defence_bonus": 0,
+   "range_defence_bonus": 20,
+   "attribute": [
+    "demon"
+   ]
+  },
+  {
+   "page_name": "Zulrah",
+   "page_name_sub": "Zulrah#Serpentine",
+   "name": "Zulrah",
+   "version_anchor": "Serpentine",
+   "default_version": "",
+   "hitpoints": 500,
+   "defence_level": 300,
+   "magic_level": 300,
+   "stab_defence_bonus": 0,
+   "slash_defence_bonus": 0,
+   "crush_defence_bonus": 0,
+   "magic_defence_bonus": -45,
+   "range_defence_bonus": 50,
+   "attribute": []
+  }
+ ]
+}

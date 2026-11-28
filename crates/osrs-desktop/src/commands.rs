@@ -481,16 +481,18 @@ pub async fn chat_send(
     use osrs_tools::assistant::{SLASH_HELP, run_slash};
     use osrs_tools::{Assistant, Slash, player_summary, system_prompt};
 
-    let (player, members, endpoint, model) = {
+    let (player, members, endpoint, model, gear, combat) = {
         let c = state.config();
         (
             c.player.name.clone(),
             c.player.is_member(),
             c.model.endpoint.clone(),
             c.model.model.clone(),
+            c.gear.clone(),
+            c.combat.clone(),
         )
     };
-    let assistant = Assistant::new(&state.hub, player.clone(), members);
+    let assistant = Assistant::new(&state.hub, player.clone(), members).with_gear(gear, combat);
     let text = text.trim().to_string();
 
     if let Some(slash) = Slash::parse(&text) {
@@ -665,5 +667,186 @@ pub async fn training_plan(
     osrs_tools::plan::training_plan(&state.hub, &name, members, &skill, target)
         .await
         .map(Some)
+        .map_err(|e| message(&e))
+}
+
+// ---- Gear and DPS ----
+
+fn gear_setup(state: &AppState, on_task: bool) -> CmdResult<osrs_tools::gear::Setup> {
+    let c = state.config();
+    Ok(osrs_tools::gear::Setup {
+        player: c
+            .player
+            .name
+            .clone()
+            .ok_or("Set your RuneScape name first.")?,
+        members: c.player.is_member(),
+        gear: c.gear.clone(),
+        combat: c.combat.clone(),
+        on_slayer_task: on_task,
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GearView {
+    slots: Vec<(osrs_engine::dps::Slot, Option<osrs_engine::dps::Item>)>,
+    totals: osrs_engine::dps::Bonuses,
+    unknown_items: Vec<String>,
+    potion: String,
+    unlocked_prayers: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn gear_get(state: State<'_, AppState>) -> CmdResult<GearView> {
+    let setup = gear_setup(&state, false)?;
+    let ctx = osrs_tools::gear::load(&state.hub, &setup)
+        .await
+        .map_err(|e| message(&e))?;
+    Ok(GearView {
+        slots: osrs_engine::dps::Slot::ALL
+            .iter()
+            .map(|s| (*s, ctx.gear.get(*s).cloned()))
+            .collect(),
+        totals: ctx.gear.bonuses(),
+        unknown_items: ctx.unknown_items,
+        potion: setup.combat.potion.unwrap_or_else(|| "super".into()),
+        unlocked_prayers: setup.combat.unlocked_prayers,
+    })
+}
+
+/// Equipment for a slot whose name matches the query.
+#[tauri::command]
+pub async fn gear_search(
+    state: State<'_, AppState>,
+    slot: osrs_engine::dps::Slot,
+    query: String,
+) -> CmdResult<Vec<String>> {
+    let rows = state.hub.equipment().await.map_err(|e| message(&e))?;
+    let q = query.trim().to_lowercase();
+    let mut hits: Vec<String> = osrs_engine::gear::equipment_from_wiki(&rows.value)
+        .into_iter()
+        .filter(|e| e.item.slot == slot && e.item.name.to_lowercase().contains(&q))
+        .map(|e| e.item.name)
+        .collect();
+    hits.sort_by_key(|n| (!n.to_lowercase().starts_with(&q), n.len()));
+    hits.truncate(8);
+    Ok(hits)
+}
+
+#[tauri::command]
+pub async fn gear_set(
+    state: State<'_, AppState>,
+    slot: osrs_engine::dps::Slot,
+    item: Option<String>,
+) -> CmdResult<()> {
+    use osrs_engine::dps::Slot;
+    let key = |s: Slot| format!("{s:?}").to_lowercase();
+    let rows = state.hub.equipment().await.map_err(|e| message(&e))?;
+    let equipment = osrs_engine::gear::equipment_from_wiki(&rows.value);
+    let item = item.filter(|i| !i.trim().is_empty());
+    let found = match &item {
+        Some(name) => Some(
+            osrs_tools::gear::find_item(&equipment, name)
+                .ok_or_else(|| format!("No equipment called \"{name}\""))?
+                .item
+                .clone(),
+        ),
+        None => None,
+    };
+    state.update_config(|c| match found {
+        Some(found) => {
+            // A two-hander takes the shield off; a shield takes off a two-hander.
+            if found.two_handed {
+                c.gear.remove(&key(Slot::Shield));
+            }
+            if slot == Slot::Shield
+                && c.gear
+                    .get(&key(Slot::Weapon))
+                    .and_then(|w| osrs_tools::gear::find_item(&equipment, w))
+                    .is_some_and(|w| w.item.two_handed)
+            {
+                c.gear.remove(&key(Slot::Weapon));
+            }
+            c.gear.insert(key(slot), found.name);
+        }
+        None => {
+            c.gear.remove(&key(slot));
+        }
+    })
+}
+
+#[tauri::command]
+pub fn combat_settings(
+    state: State<'_, AppState>,
+    potion: String,
+    unlocked_prayers: Vec<String>,
+) -> CmdResult<()> {
+    state.update_config(|c| {
+        c.combat.potion = Some(potion);
+        c.combat.unlocked_prayers = unlocked_prayers;
+    })
+}
+
+#[tauri::command]
+pub async fn monster_search(state: State<'_, AppState>, query: String) -> CmdResult<Vec<String>> {
+    let rows = state.hub.monsters().await.map_err(|e| message(&e))?;
+    let monsters = osrs_engine::gear::monsters_from_wiki(&rows.value);
+    let mut names: Vec<String> = Vec::new();
+    for m in osrs_engine::gear::find_monsters(&monsters, &query) {
+        if !names.contains(&m.name) {
+            names.push(m.name.clone());
+        }
+        if names.len() >= 8 {
+            break;
+        }
+    }
+    Ok(names)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DpsView {
+    monster: osrs_engine::dps::Monster,
+    styles: Vec<osrs_engine::dps::Dps>,
+    assuming: String,
+    notes: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn gear_dps(
+    state: State<'_, AppState>,
+    monster: String,
+    on_task: bool,
+) -> CmdResult<DpsView> {
+    let setup = gear_setup(&state, on_task)?;
+    let ctx = osrs_tools::gear::load(&state.hub, &setup)
+        .await
+        .map_err(|e| message(&e))?;
+    let m = ctx.monster(&monster).map_err(|e| message(&e))?;
+    let mut styles = osrs_engine::dps::all_styles(&ctx.levels, &ctx.gear, &ctx.buffs, &m);
+    styles.truncate(4);
+    Ok(DpsView {
+        assuming: osrs_tools::gear::buffs_summary(&ctx.buffs),
+        notes: ctx.notes,
+        monster: m,
+        styles,
+    })
+}
+
+#[tauri::command]
+pub async fn gear_upgrades(
+    state: State<'_, AppState>,
+    monster: String,
+    budget: f64,
+    on_task: bool,
+) -> CmdResult<osrs_tools::gear::UpgradeView> {
+    let setup = gear_setup(&state, on_task)?;
+    let ctx = osrs_tools::gear::load(&state.hub, &setup)
+        .await
+        .map_err(|e| message(&e))?;
+    let m = ctx.monster(&monster).map_err(|e| message(&e))?;
+    osrs_tools::gear::upgrades(&state.hub, &ctx, &m, budget.max(0.0), 12)
+        .await
         .map_err(|e| message(&e))
 }

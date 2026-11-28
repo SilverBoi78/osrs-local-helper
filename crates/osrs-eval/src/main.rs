@@ -221,12 +221,21 @@ impl Respond for WikiSearch {
         // Bucket queries: the recipe table (a hand-written stand-in), and no
         // money-making guides.
         if param("action") == "bucket" {
-            let body = if param("query").contains("'recipe'") {
+            let q = param("query");
+            let body = if q.contains("'recipe'") {
                 fixture("crates/osrs-engine/tests/fixtures/recipes_bucket.json")
+            } else if q.contains("'infobox_bonuses'") {
+                fixture("crates/osrs-engine/tests/fixtures/equipment_bucket.json")
+            } else if q.contains("'infobox_monster'") {
+                fixture("crates/osrs-engine/tests/fixtures/monsters_bucket.json")
             } else {
                 r#"{"bucket":[]}"#.to_string()
             };
             return ResponseTemplate::new(200).set_body_string(body);
+        }
+        // Item descriptions (for wear requirements): none in the fixtures.
+        if param("prop") == "revisions" {
+            return ResponseTemplate::new(200).set_body_string(r#"{"query":{"pages":[]}}"#);
         }
         let query = req
             .url
@@ -287,6 +296,20 @@ async fn mock_sources() -> MockServer {
     server
 }
 
+/// What "Mid Main" wears in the eval.
+fn fixture_gear() -> std::collections::BTreeMap<String, String> {
+    [
+        ("weapon", "Abyssal whip"),
+        ("shield", "Rune kiteshield"),
+        ("head", "Helm of Neitiznot"),
+        ("neck", "Amulet of glory"),
+        ("legs", "Dragon platelegs"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect()
+}
+
 fn median(mut v: Vec<f64>) -> f64 {
     if v.is_empty() {
         return 0.0;
@@ -342,7 +365,8 @@ async fn main() -> Result<()> {
         format!("{base}/wiki/api.php"),
     ));
 
-    let assistant = Assistant::new(&hub, Some(PLAYER.into()), true);
+    let assistant = Assistant::new(&hub, Some(PLAYER.into()), true)
+        .with_gear(fixture_gear(), Default::default());
     let system = system_prompt(&player_summary(&hub, Some(PLAYER), true).await);
     let mut agent = AgentConfig::new(target.model.clone());
     agent.stream = false;
@@ -570,7 +594,8 @@ mod tests {
             http.clone(),
             format!("{base}/wiki/api.php"),
         ));
-        let a = Assistant::new(&hub, Some(PLAYER.into()), true);
+        let a = Assistant::new(&hub, Some(PLAYER.into()), true)
+            .with_gear(fixture_gear(), Default::default());
         use osrs_llm::Toolbox;
         let me = a.call("get_player", serde_json::json!({})).await.unwrap();
         assert_eq!(me.content["name"], "Mid Main");
@@ -623,6 +648,19 @@ mod tests {
         assert_eq!(train.content["skill"], "Fletching");
         assert_eq!(train.content["options"][0]["make"], "Yew longbow");
         assert_eq!(train.content["options"][0]["result"], "makes money");
+        let dps = a
+            .call("dps", serde_json::json!({"monster": "vorkath"}))
+            .await
+            .unwrap();
+        assert!(dps.content["styles"][0]["dps"].as_f64().unwrap() > 0.0);
+        let up = a
+            .call(
+                "gear_upgrades",
+                serde_json::json!({"monster": "abyssal demon", "budget": 20_000_000}),
+            )
+            .await
+            .unwrap();
+        assert!(up.content["upgrades"].is_array());
         let wiki = a
             .call("wiki_search", serde_json::json!({"query": "wintertodt"}))
             .await

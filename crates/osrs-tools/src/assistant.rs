@@ -18,6 +18,9 @@ use crate::money as money_feature;
 /// Tools bound to one player's account.
 pub struct Assistant<'a> {
     hub: &'a Hub,
+    /// Saved gear (slot -> item name) and combat assumptions.
+    gear: std::collections::BTreeMap<String, String>,
+    combat: osrs_store::config::CombatConfig,
     /// The player's own name, from settings.
     player: Option<String>,
     members: bool,
@@ -29,10 +32,23 @@ impl<'a> Assistant<'a> {
     pub fn new(hub: &'a Hub, player: Option<String>, members: bool) -> Self {
         Self {
             hub,
+            gear: Default::default(),
+            combat: Default::default(),
             player: player.filter(|p| !p.trim().is_empty()),
             members,
             include_wiki: true,
         }
+    }
+
+    /// Add the player's saved gear, for the DPS tools.
+    pub fn with_gear(
+        mut self,
+        gear: std::collections::BTreeMap<String, String>,
+        combat: osrs_store::config::CombatConfig,
+    ) -> Self {
+        self.gear = gear;
+        self.combat = combat;
+        self
     }
 
     fn own_name(&self) -> Result<&str, String> {
@@ -70,6 +86,8 @@ impl Toolbox for Assistant<'_> {
             "wiki_search" => self.wiki_search(&args).await,
             "training_methods" => self.training_methods(&args).await,
             "training_plan" => self.training_plan(&args).await,
+            "dps" => self.dps(&args).await,
+            "gear_upgrades" => self.gear_upgrades(&args).await,
             other => Err(format!("unknown tool {other}")),
         }
     }
@@ -175,6 +193,35 @@ pub fn specs() -> Vec<ToolSpec> {
                     "target_level": {"type": "integer", "minimum": 2, "maximum": 99, "description": "The level to reach."}
                 },
                 "required": ["skill", "target_level"]
+            }),
+        ),
+        ToolSpec::new(
+            "dps",
+            "The user's damage per second, max hit and accuracy against a monster with the gear they saved, \
+             for each attack style. Pass with_items to compare swapping items in (\"what if I used a \
+             dragon hunter lance\").",
+            json!({
+                "type": "object",
+                "properties": {
+                    "monster": {"type": "string", "description": "Monster name, e.g. \"Vorkath\"."},
+                    "on_slayer_task": {"type": "boolean"},
+                    "with_items": {"type": "array", "items": {"type": "string"}, "description": "Items to try instead of what's worn in their slot."}
+                },
+                "required": ["monster"]
+            }),
+        ),
+        ToolSpec::new(
+            "gear_upgrades",
+            "The best gear upgrades for the user against a monster within a budget: DPS gained, net cost after \
+             selling the replaced item, and DPS per million GP. Use it for \"best upgrade for 20m for Vorkath\".",
+            json!({
+                "type": "object",
+                "properties": {
+                    "monster": {"type": "string"},
+                    "budget": {"type": "integer", "minimum": 0, "description": "Most GP to spend, e.g. 20000000."},
+                    "on_slayer_task": {"type": "boolean"}
+                },
+                "required": ["monster", "budget"]
             }),
         ),
         ToolSpec::new(
@@ -965,6 +1012,172 @@ impl Assistant<'_> {
         })
     }
 
+    async fn gear_context(&self, args: &Value) -> Result<crate::gear::Context, String> {
+        let name = self.own_name()?;
+        let setup = crate::gear::Setup {
+            player: name.to_string(),
+            members: self.members,
+            gear: self.gear.clone(),
+            combat: self.combat.clone(),
+            on_slayer_task: args
+                .get("on_slayer_task")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        };
+        crate::gear::load(self.hub, &setup)
+            .await
+            .map_err(|e| store_message(&e, name))
+    }
+
+    async fn dps(&self, args: &Value) -> Result<ToolOutput, String> {
+        let query = str_arg(args, "monster").ok_or("missing monster")?;
+        let ctx = self.gear_context(args).await?;
+        if ctx.gear.items.is_empty() {
+            return Err("The user hasn't saved their gear yet. Ask them to add it on the Gear screen, or what they wear.".into());
+        }
+        let monster = ctx.monster(query).map_err(|e| e.to_string())?;
+        let style_json = |d: &osrs_engine::dps::Dps| {
+            json!({
+                "style": d.style.name,
+                "attack_type": format!("{:?}", d.style.attack_type).to_lowercase(),
+                "spell": d.spell,
+                "max_hit": d.max_hit,
+                "hit_chance_percent": round1(d.hit_chance * 100.0),
+                "dps": (d.dps * 100.0).round() / 100.0,
+                "seconds_to_kill": d.seconds_to_kill.round() as i64,
+            })
+        };
+        let styles = osrs_engine::dps::all_styles(&ctx.levels, &ctx.gear, &ctx.buffs, &monster);
+        let mut out = Map::new();
+        out.insert(
+            "monster".into(),
+            json!({"name": monster.name, "version": monster.version, "hitpoints": monster.hitpoints}),
+        );
+        out.insert(
+            "gear".into(),
+            ctx.gear.items.values().map(|i| i.name.clone()).collect(),
+        );
+        out.insert(
+            "styles".into(),
+            styles.iter().take(3).map(style_json).collect(),
+        );
+        if let Some(best) = styles.first()
+            && !best.effects.is_empty()
+        {
+            out.insert("applied".into(), json!(best.effects));
+        }
+        let swaps: Vec<String> = args
+            .get("with_items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        if !swaps.is_empty() {
+            let gear = ctx.with_items(&swaps).map_err(|e| e.to_string())?;
+            if let Some(d) = ctx.dps(&gear, &monster) {
+                out.insert(
+                    "with_items".into(),
+                    json!({"items": swaps, "best": style_json(&d),
+                           "dps_change": ((d.dps - styles.first().map(|s| s.dps).unwrap_or(0.0)) * 100.0).round() / 100.0}),
+                );
+            }
+        }
+        out.insert(
+            "assuming".into(),
+            crate::gear::buffs_summary(&ctx.buffs).into(),
+        );
+        if !ctx.notes.is_empty() {
+            out.insert("notes".into(), json!(ctx.notes));
+        }
+        if !ctx.unknown_items.is_empty() {
+            out.insert("ignored_unknown_items".into(), json!(ctx.unknown_items));
+        }
+        out.insert(
+            "not_counted".into(),
+            "special attacks, set effects such as Inquisitor's or Obsidian, the twisted bow's scaling".into(),
+        );
+        let summary = match styles.first() {
+            Some(b) => format!("{} · {:.2} DPS, max hit {}", monster.name, b.dps, b.max_hit),
+            None => monster.name.clone(),
+        };
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
+    async fn gear_upgrades(&self, args: &Value) -> Result<ToolOutput, String> {
+        let query = str_arg(args, "monster").ok_or("missing monster")?;
+        let budget = args.get("budget").and_then(Value::as_f64).unwrap_or(10e6);
+        let ctx = self.gear_context(args).await?;
+        if ctx.gear.items.is_empty() {
+            return Err("The user hasn't saved their gear yet. Ask them to add it on the Gear screen, or what they wear.".into());
+        }
+        let monster = ctx.monster(query).map_err(|e| e.to_string())?;
+        let view = crate::gear::upgrades(self.hub, &ctx, &monster, budget, 8)
+            .await
+            .map_err(|e| e.to_string())?;
+        let list: Vec<Value> = view
+            .upgrades
+            .iter()
+            .map(|u| {
+                let mut m = Map::new();
+                m.insert("buy".into(), u.item.name.clone().into());
+                m.insert(
+                    "slot".into(),
+                    format!("{:?}", u.item.slot).to_lowercase().into(),
+                );
+                m.insert("replaces".into(), json!(u.replaces));
+                m.insert("net_cost".into(), (u.net_cost.round() as i64).into());
+                m.insert(
+                    "dps_after".into(),
+                    ((u.dps_after * 100.0).round() / 100.0).into(),
+                );
+                m.insert(
+                    "dps_gain".into(),
+                    ((u.dps_gain * 100.0).round() / 100.0).into(),
+                );
+                match u.gain_per_million {
+                    Some(g) => m.insert(
+                        "dps_per_million".into(),
+                        ((g * 100.0).round() / 100.0).into(),
+                    ),
+                    None => m.insert("dps_per_million".into(), "pays for itself".into()),
+                };
+                let unknown: Vec<&str> = u
+                    .requirements
+                    .iter()
+                    .filter(|r| !r.check.is_met())
+                    .map(|r| r.label.as_str())
+                    .collect();
+                if !unknown.is_empty() {
+                    m.insert("requirements_unknown".into(), json!(unknown));
+                }
+                Value::Object(m)
+            })
+            .collect();
+        let summary = match view.upgrades.first() {
+            Some(u) => format!(
+                "{} upgrades · best value: {}",
+                view.upgrades.len(),
+                u.item.name
+            ),
+            None => "No upgrades in budget".into(),
+        };
+        Ok(ToolOutput {
+            content: json!({
+                "monster": monster.name,
+                "budget": budget.round() as i64,
+                "dps_now": view.current.as_ref().map(|d| (d.dps * 100.0).round() / 100.0),
+                "upgrades": list,
+                "assuming": view.buffs,
+                "how_to_read": "Ranked by DPS gained per million GP of net cost (buy price minus selling the replaced item). Wear requirements come from the wiki's item descriptions.",
+            }),
+            summary,
+        })
+    }
+
     async fn wiki_search(&self, args: &Value) -> Result<ToolOutput, String> {
         let query = str_arg(args, "query").ok_or("missing query")?;
         let found = self
@@ -1230,6 +1443,7 @@ pub fn system_prompt(summary: &str) -> String {
          - If a follow-up needs data you don't have above, call a tool instead of guessing.\n\
          - For a named money-making method, use check_requirements, not wiki_search: it has this account's numbers.\n\
          - For reaching a level (\"how do I get 99 fishing\"), use training_plan and compare its three plans.\n\
+         - For gear and damage, use dps (current gear, or with_items to compare) and gear_upgrades (best buys for a budget).\n\
          - When the user asks how to do a method or whether to go for it, give concrete steps from the tool result: what to buy and how many (mind the buy limit), the instant price versus a cheaper buy offer, the tools or facility needed, and what to sell for. Say that prices move, and to check the Prices screen before buying a lot.\n\
          - Think it through like an experienced player. For training while making money, use training_methods (leave skill out to search every skill rather than asking which one); if nothing fits, call it again allowing a small loss or with goal xp, and weigh the trade-offs (GP per hour vs XP per hour, market warnings, what it needs) before recommending.\n\
          - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\

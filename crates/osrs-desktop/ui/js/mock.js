@@ -142,6 +142,31 @@ export async function mock(cmd, args = {}) {
       state.endpoint = args.baseUrl; state.model = args.model;
       return null;
     }
+    case "gear_get": {
+      const item = (name, slot) => ({ name, slot, twoHanded: false, bonuses: {}, speed: null, category: null });
+      return {
+        slots: [["head", item("Helm of Neitiznot", "head")], ["cape", item("Fire cape", "cape")], ["neck", item("Amulet of glory", "neck")], ["ammo", null], ["weapon", item("Abyssal whip", "weapon")], ["body", item("Fighter torso", "body")], ["shield", item("Dragon defender", "shield")], ["legs", item("Dragon platelegs", "legs")], ["hands", item("Barrows gloves", "hands")], ["feet", item("Dragon boots", "feet")], ["ring", item("Berserker ring", "ring")]],
+        totals: { stab: 48, slash: 129, crush: 46, magic: -50, ranged: 9, strength: 125, rangedStrength: 0, magicDamage: 0, prayer: 9 },
+        unknownItems: [], potion: "super", unlockedPrayers: [],
+      };
+    }
+    case "gear_search":
+      return ["Abyssal tentacle", "Abyssal whip", "Abyssal bludgeon"];
+    case "gear_set":
+    case "combat_settings":
+      return null;
+    case "monster_search":
+      return ["Vorkath", "Abyssal demon"].filter((n) => n.toLowerCase().includes(args.query.toLowerCase()));
+    case "gear_dps":
+      return {
+        monster: { name: args.monster, version: "Post-quest", hitpoints: 750 },
+        styles: [{ style: { name: "Lash", attackType: "slash", stance: "controlled" }, spell: null, maxHit: 35, attackRoll: 1, defenceRoll: 1, hitChance: 0.42, speed: 4, dps: 3.1, secondsToKill: 242, effects: [] }],
+        assuming: "Ultimate Strength + Incredible Reflexes, Eagle Eye, Mystic Might; super combat / ranging / magic potions", notes: [],
+      };
+    case "gear_upgrades": {
+      const u = (name, slot, net, gain, replaces) => ({ item: { name, slot }, replaces, netCost: net, dpsGain: gain, requirements: [], requirementsUnstated: false });
+      return { upgrades: [u("Brimstone ring", "ring", -2240000, 0.04, ["Berserker ring"]), u("Amulet of fury", "neck", 2100000, 0.15, ["Amulet of glory"]), u("Ghrazi rapier", "weapon", 18700000, 0.59, ["Abyssal whip"])], budget: args.budget };
+    }
     case "training_plan":
       return samplePlan(args);
     case "account_check":

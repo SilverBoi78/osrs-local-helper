@@ -74,6 +74,13 @@ fn main() {
             commands::training_report,
             commands::account_check,
             commands::training_plan,
+            commands::gear_get,
+            commands::gear_search,
+            commands::gear_set,
+            commands::combat_settings,
+            commands::monster_search,
+            commands::gear_dps,
+            commands::gear_upgrades,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSRS Local Helper");

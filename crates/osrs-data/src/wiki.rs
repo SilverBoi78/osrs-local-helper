@@ -156,6 +156,152 @@ impl WikiClient {
             .collect())
     }
 
+    /// Every piece of equipment's bonuses, slot and weapon stats (about
+    /// 5,500 rows; one request per 500).
+    pub async fn equipment(&self) -> Result<Vec<serde_json::Value>> {
+        self.bucket_select(
+            "infobox_bonuses",
+            &[
+                "page_name",
+                "page_name_sub",
+                "stab_attack_bonus",
+                "slash_attack_bonus",
+                "crush_attack_bonus",
+                "magic_attack_bonus",
+                "range_attack_bonus",
+                "strength_bonus",
+                "ranged_strength_bonus",
+                "magic_damage_bonus",
+                "prayer_bonus",
+                "equipment_slot",
+                "weapon_attack_speed",
+                "combat_style",
+            ],
+        )
+        .await
+    }
+
+    /// Every monster's defensive stats and attributes.
+    pub async fn monsters(&self) -> Result<Vec<serde_json::Value>> {
+        self.bucket_select(
+            "infobox_monster",
+            &[
+                "page_name",
+                "page_name_sub",
+                "name",
+                "version_anchor",
+                "default_version",
+                "combat_level",
+                "hitpoints",
+                "defence_level",
+                "magic_level",
+                "stab_defence_bonus",
+                "slash_defence_bonus",
+                "crush_defence_bonus",
+                "magic_defence_bonus",
+                "range_defence_bonus",
+                "standard_range_defence_bonus",
+                "attribute",
+            ],
+        )
+        .await
+    }
+
+    /// The wikitext of up to 50 pages per request, by title. Missing pages
+    /// are left out.
+    pub async fn page_texts(&self, titles: &[String]) -> Result<Vec<(String, String)>> {
+        #[derive(Deserialize)]
+        struct Resp {
+            #[serde(default)]
+            query: Option<Query>,
+        }
+        #[derive(Deserialize)]
+        struct Query {
+            #[serde(default)]
+            pages: Vec<PageText>,
+        }
+        #[derive(Deserialize)]
+        struct PageText {
+            title: String,
+            #[serde(default)]
+            revisions: Vec<Revision>,
+        }
+        #[derive(Deserialize)]
+        struct Revision {
+            #[serde(default)]
+            slots: Option<Slots>,
+        }
+        #[derive(Deserialize)]
+        struct Slots {
+            main: Main,
+        }
+        #[derive(Deserialize)]
+        struct Main {
+            #[serde(default)]
+            content: String,
+        }
+        let mut out = Vec::new();
+        for chunk in titles.chunks(50) {
+            let joined = chunk.join("|");
+            let req = self.http.get(&self.api).query(&[
+                ("action", "query"),
+                ("format", "json"),
+                ("formatversion", "2"),
+                ("prop", "revisions"),
+                ("rvprop", "content"),
+                ("rvslots", "main"),
+                ("redirects", "1"),
+                ("titles", joined.as_str()),
+            ]);
+            let resp: Resp = get_json(req).await?;
+            for page in resp.query.map(|q| q.pages).unwrap_or_default() {
+                if let Some(text) = page
+                    .revisions
+                    .into_iter()
+                    .next()
+                    .and_then(|r| r.slots)
+                    .map(|s| s.main.content)
+                {
+                    out.push((page.title, text));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// All rows of a Bucket table, with the given fields.
+    async fn bucket_select(&self, bucket: &str, fields: &[&str]) -> Result<Vec<serde_json::Value>> {
+        #[derive(Deserialize)]
+        struct Rows {
+            #[serde(default)]
+            bucket: Vec<serde_json::Value>,
+        }
+        let select = fields
+            .iter()
+            .map(|f| format!("'{f}'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut out = Vec::new();
+        for page in 0.. {
+            let query = format!(
+                "bucket('{bucket}').select({select}).limit({PAGE}).offset({}).run()",
+                page * PAGE
+            );
+            let req = self.http.get(&self.api).query(&[
+                ("action", "bucket"),
+                ("format", "json"),
+                ("query", query.as_str()),
+            ]);
+            let resp: Rows = get_json(req).await?;
+            let n = resp.bucket.len();
+            out.extend(resp.bucket);
+            if n < PAGE {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
     /// All rows of a Bucket table: page name plus one JSON column, parsed.
     async fn bucket_rows(
         &self,

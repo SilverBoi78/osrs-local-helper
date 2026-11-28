@@ -1,0 +1,71 @@
+{
+ "bucket": [
+  {
+   "page_name": "Abyssal whip",
+   "page_name_sub": "Abyssal whip",
+   "equipment_slot": "weapon",
+   "slash_attack_bonus": 82,
+   "strength_bonus": 82,
+   "weapon_attack_speed": 4,
+   "combat_style": "Whip"
+  },
+  {
+   "page_name": "Dragon battleaxe",
+   "page_name_sub": "Dragon battleaxe",
+   "equipment_slot": "2h",
+   "slash_attack_bonus": -2,
+   "crush_attack_bonus": 70,
+   "strength_bonus": 85,
+   "weapon_attack_speed": 6,
+   "combat_style": "Axe"
+  },
+  {
+   "page_name": "Rune longsword",
+   "page_name_sub": "Rune longsword",
+   "equipment_slot": "weapon",
+   "stab_attack_bonus": 38,
+   "slash_attack_bonus": 47,
+   "strength_bonus": 49,
+   "weapon_attack_speed": 5,
+   "combat_style": "Slash Sword"
+  },
+  {
+   "page_name": "Rune kiteshield",
+   "page_name_sub": "Rune kiteshield",
+   "equipment_slot": "shield",
+   "magic_attack_bonus": -8,
+   "range_attack_bonus": -2
+  },
+  {
+   "page_name": "Helm of Neitiznot",
+   "page_name_sub": "Helm of Neitiznot",
+   "equipment_slot": "head",
+   "strength_bonus": 3,
+   "prayer_bonus": 3
+  },
+  {
+   "page_name": "Amulet of glory",
+   "page_name_sub": "Amulet of glory",
+   "equipment_slot": "neck",
+   "stab_attack_bonus": 10,
+   "slash_attack_bonus": 10,
+   "crush_attack_bonus": 10,
+   "strength_bonus": 6
+  },
+  {
+   "page_name": "Dragon platelegs",
+   "page_name_sub": "Dragon platelegs",
+   "equipment_slot": "legs",
+   "magic_attack_bonus": -21,
+   "range_attack_bonus": -7
+  },
+  {
+   "page_name": "Magic longbow",
+   "page_name_sub": "Magic longbow",
+   "equipment_slot": "2h",
+   "range_attack_bonus": 69,
+   "weapon_attack_speed": 6,
+   "combat_style": "Bow"
+  }
+ ]
+}
