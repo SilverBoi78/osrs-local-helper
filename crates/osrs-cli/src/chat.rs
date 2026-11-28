@@ -5,13 +5,10 @@
 use std::io::{BufRead, IsTerminal, Write};
 
 use anyhow::Result;
-use osrs_llm::{AgentConfig, AgentEvent, Message, OpenAiClient, choose_target, run_turn};
+use osrs_llm::{AgentConfig, AgentEvent, Conversation, OpenAiClient, choose_target, run_turn};
 use osrs_store::{Config, Hub};
 use osrs_tools::assistant::{SLASH_HELP, run_slash};
 use osrs_tools::{Assistant, Slash, player_summary, system_prompt};
-
-/// Keep the conversation short: small models do better with less context.
-const HISTORY_MESSAGES: usize = 10;
 
 struct Style {
     dim: &'static str,
@@ -74,7 +71,7 @@ pub async fn chat(
     )
     .await;
     let system = system_prompt(&summary);
-    let mut history: Vec<Message> = Vec::new();
+    let mut history = Conversation::default();
     let stdin = std::io::stdin();
     let mut pending = question;
 
@@ -135,7 +132,7 @@ pub async fn chat(
             &assistant,
             &agent,
             &system,
-            &history,
+            &history.messages(),
             line,
             &mut |event| match event {
                 AgentEvent::Thinking => {
@@ -205,11 +202,7 @@ pub async fn chat(
                         st.reset
                     );
                 }
-                history.push(Message::user(line));
-                history.push(Message::assistant(turn.answer));
-                if history.len() > HISTORY_MESSAGES {
-                    history.drain(..history.len() - HISTORY_MESSAGES);
-                }
+                history.push(&turn);
             }
             Err(e) => println!("\nThe model server had a problem: {e}"),
         }

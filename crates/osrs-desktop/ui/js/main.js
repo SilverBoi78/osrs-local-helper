@@ -26,6 +26,8 @@ const ctx = {
   lastItemId: null,
   money: null,
   chat: null,
+  moneyTab: "money",
+  train: null,
   navigate,
   updateSidebar,
   rescanModels,

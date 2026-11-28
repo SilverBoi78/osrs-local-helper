@@ -189,8 +189,8 @@ function wikiGuides(ctx) {
   const update = h("button", { class: "btn", type: "button" }, "Download");
   const show = (info) => {
     status.textContent = info.count
-      ? `${info.count} money-making guides from the OSRS Wiki, downloaded ${ago(info.fetchedAt)}.`
-      : "Add the OSRS Wiki's full list of money-making guides (about 650) to your suggestions.";
+      ? `${info.count} money-making guides${info.recipes ? ` and ${info.recipes.toLocaleString()} recipes` : ""} from the OSRS Wiki, downloaded ${ago(info.fetchedAt)}.`
+      : "Add the OSRS Wiki's full list of money-making guides (about 650) to your suggestions. Recipes for Train and earn download on their own when first used.";
     update.textContent = info.count ? "Update" : "Download";
   };
   api.wikiGuidesInfo().then(show, () => (status.textContent = ""));
@@ -199,7 +199,8 @@ function wikiGuides(ctx) {
       try {
         show(await api.updateWikiGuides());
         ctx.money = null;
-        toast("Wiki guides updated");
+        ctx.train = null;
+        toast("Wiki data updated");
       } catch (err) {
         toast(`Couldn't download: ${err}`);
       }
@@ -208,7 +209,7 @@ function wikiGuides(ctx) {
   return h(
     "div",
     { class: "row", style: { justifyContent: "space-between", marginTop: "16px" } },
-    h("div", { class: "grow" }, h("div", {}, "Wiki guides"), status),
+    h("div", { class: "grow" }, h("div", {}, "Wiki data"), status),
     update,
   );
 }

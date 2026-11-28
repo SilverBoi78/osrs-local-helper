@@ -133,6 +133,8 @@ export async function mock(cmd, args = {}) {
       state.endpoint = args.baseUrl; state.model = args.model;
       return null;
     }
+    case "training_report":
+      return sampleTraining(args);
     case "chat_status":
       return { ready: true, model: "google/gemma-4-e4b", server: "LM Studio", problem: null };
     case "chat_reset":
@@ -167,4 +169,33 @@ async function mockChat({ text, onEvent }) {
     onEvent?.({ kind: "text", text: word });
   }
   return { answer: sent, tools: [], ungrounded: [], failure: null, model: "google/gemma-4-e4b", slash: false };
+}
+
+function sampleTraining({ skill, goal }) {
+  const opt = (name, sk, level, gpPerXp, gpHr, xpHr, extra = {}) => ({
+    name, wiki: "https://oldschool.runescape.wiki/", skill: sk, level, xpPerAction: 75,
+    materials: [{ item: "Yew longbow (u)", quantity: 1, price: 171 }, { item: "Bow string", quantity: 1, price: 120 }],
+    product: { item: name, quantity: 1, price: 530 },
+    costPerAction: 291, revenuePerAction: 520, profitPerAction: gpPerXp * 75, gpPerXp,
+    actionsPerHour: xpHr / 75, limitedBy: null, xpPerHour: xpHr, gpPerHour: gpHr,
+    productTradedLastHour: 65614, tools: [], facility: null, alsoNeeds: [], warnings: [], missing: null, ...extra,
+  });
+  let options = [
+    opt("Yew longbow", "Fletching", 70, 3.1, 404093, 131250),
+    opt("Toadflax", "Herblore", 30, 13.8, 358053, 26000, { limitedBy: "GE buy limit" }),
+    opt("Steel cannonball", "Smithing", 35, 14.5, 254635, 17573, { facility: "Furnace", tools: ["Ammo mould"] }),
+    opt("Bow string", "Crafting", 10, 7.5, 181892, 24231, { facility: "Spinning wheel" }),
+    opt("Yew longbow (u)", "Fletching", 70, 0.9, 109150, 120297, { tools: ["Knife"] }),
+  ];
+  if (skill) options = options.filter((o) => o.skill === skill);
+  if (goal === "xp") options.sort((a, b) => b.xpPerHour - a.xpPerHour);
+  return {
+    player: state.player, members: true, skill, level: skill ? 70 : null, pricesFetchedAt: now() - 90, pricesOrigin: "cache",
+    recipes: 3793, recipesFetchedAt: now() - 3600,
+    report: {
+      options,
+      unlocksSoon: skill && skill !== "Fletching" ? [] : [opt("Magic shortbow (u)", "Fletching", 80, 1.2, 150000, 140000, { missing: "2 more Fletching levels" })],
+      considered: 40, notTradeable: 3, noMarket: 1, tooCostly: 5, unknownLevels: [],
+    },
+  };
 }

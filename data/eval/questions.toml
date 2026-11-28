@@ -232,6 +232,45 @@ ask = "How much does smithing cannonballs make for me, and can I do it?"
 tool = "check_requirements"
 args = { method = "cannonball" }
 
+# --- Training without losing money -------------------------------------------
+
+[[case]]
+ask = "What can I do to make money in fletching right now without losing money?"
+tool = "training_methods"
+args = { skill = "Fletching" }
+
+[[case]]
+ask = "What is the best way to make money right now for my specific level for crafting?"
+tool = "training_methods"
+args = { skill = "Crafting" }
+
+[[case]]
+ask = "I want to train smithing but I don't want to lose gp. What should I make?"
+tool = "training_methods"
+args = { skill = "Smithing" }
+
+[[case]]
+ask = "Fastest herblore xp I can get, I'm fine losing a bit of money"
+tool = "training_methods"
+args = { skill = "Herblore", goal = "xp" }
+
+[[case]]
+ask = "Is there any skill I can train while making a profit?"
+tool = "training_methods"
+
+[[case]]
+ask = "What's the cheapest way to train cooking?"
+tool = "training_methods"
+args = { skill = "Cooking" }
+
+[[case]]
+ask = "I don't like any of the money making methods. Can I train something and still make some money?"
+tool = "training_methods"
+
+[[case]]
+ask = "Can I make money stringing bows at my level?"
+tool = ["training_methods", "check_requirements"]
+
 # --- Wiki -------------------------------------------------------------------
 
 [[case]]

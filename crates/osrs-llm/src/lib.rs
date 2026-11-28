@@ -14,7 +14,7 @@ pub mod grounding;
 pub mod hardware;
 pub mod schema;
 
-pub use agent::{AgentConfig, AgentEvent, ToolOutput, Toolbox, Turn, run_turn};
+pub use agent::{AgentConfig, AgentEvent, Conversation, ToolOutput, Toolbox, Turn, run_turn};
 pub use chat::{Message, Provider, ToolSpec};
 pub use schema::parse_amount;
 

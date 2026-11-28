@@ -138,8 +138,8 @@ struct Summary {
 fn simplify(text: &str) -> String {
     text.to_lowercase()
         .chars()
-        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
-        .map(|c| if c == '-' { ' ' } else { c })
+        // "Zul-Andra" and "Zul'Andra" are the same place.
+        .filter(|c| c.is_alphanumeric() || *c == ' ')
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -211,6 +211,23 @@ impl Respond for Hiscores {
 struct WikiSearch;
 impl Respond for WikiSearch {
     fn respond(&self, req: &Request) -> ResponseTemplate {
+        let param = |name: &str| {
+            req.url
+                .query_pairs()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.to_string())
+                .unwrap_or_default()
+        };
+        // Bucket queries: the recipe table (a hand-written stand-in), and no
+        // money-making guides.
+        if param("action") == "bucket" {
+            let body = if param("query").contains("'recipe'") {
+                fixture("crates/osrs-engine/tests/fixtures/recipes_bucket.json")
+            } else {
+                r#"{"bucket":[]}"#.to_string()
+            };
+            return ResponseTemplate::new(200).set_body_string(body);
+        }
         let query = req
             .url
             .query_pairs()
@@ -596,6 +613,16 @@ mod tests {
             .await
             .unwrap();
         assert!(req.content["requirements"].is_array());
+        let train = a
+            .call(
+                "training_methods",
+                serde_json::json!({"skill": "fletching"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(train.content["skill"], "Fletching");
+        assert_eq!(train.content["options"][0]["make"], "Yew longbow");
+        assert_eq!(train.content["options"][0]["result"], "makes money");
         let wiki = a
             .call("wiki_search", serde_json::json!({"query": "wintertodt"}))
             .await

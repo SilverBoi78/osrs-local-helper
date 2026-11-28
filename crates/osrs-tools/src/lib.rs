@@ -7,5 +7,6 @@
 pub mod assistant;
 pub mod format;
 pub mod money;
+pub mod training;
 
 pub use assistant::{Assistant, Slash, player_summary, system_prompt};

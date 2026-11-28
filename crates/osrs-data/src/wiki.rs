@@ -64,6 +64,14 @@ struct SearchPage {
     extract: String,
 }
 
+/// One production recipe ("make X from Y at level Z for N XP"), as the
+/// wiki's raw structured data. The engine interprets it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WikiRecipe {
+    pub page: String,
+    pub data: serde_json::Value,
+}
+
 #[derive(Deserialize)]
 struct BucketResponse {
     #[serde(default)]
@@ -73,6 +81,7 @@ struct BucketResponse {
 #[derive(Deserialize)]
 struct BucketRow {
     page_name: String,
+    #[serde(alias = "production_json")]
     json: String,
 }
 
@@ -129,10 +138,34 @@ impl WikiClient {
 
     /// Every money-making guide, a few requests in total (500 per request).
     pub async fn money_guides(&self) -> Result<Vec<WikiGuide>> {
+        Ok(self
+            .bucket_rows("money_making_guide", "json")
+            .await?
+            .into_iter()
+            .map(|(page, data)| WikiGuide { page, data })
+            .collect())
+    }
+
+    /// Every production recipe on the wiki (about 8,000; one request per 500).
+    pub async fn recipes(&self) -> Result<Vec<WikiRecipe>> {
+        Ok(self
+            .bucket_rows("recipe", "production_json")
+            .await?
+            .into_iter()
+            .map(|(page, data)| WikiRecipe { page, data })
+            .collect())
+    }
+
+    /// All rows of a Bucket table: page name plus one JSON column, parsed.
+    async fn bucket_rows(
+        &self,
+        bucket: &str,
+        column: &str,
+    ) -> Result<Vec<(String, serde_json::Value)>> {
         let mut out = Vec::new();
         for page in 0.. {
             let query = format!(
-                "bucket('money_making_guide').select('page_name','json').limit({PAGE}).offset({}).run()",
+                "bucket('{bucket}').select('page_name','{column}').limit({PAGE}).offset({}).run()",
                 page * PAGE
             );
             let req = self.http.get(&self.api).query(&[
@@ -144,10 +177,7 @@ impl WikiClient {
             let rows = resp.bucket.len();
             for row in resp.bucket {
                 if let Ok(data) = serde_json::from_str(&row.json) {
-                    out.push(WikiGuide {
-                        page: row.page_name,
-                        data,
-                    });
+                    out.push((row.page_name, data));
                 }
             }
             if rows < PAGE {

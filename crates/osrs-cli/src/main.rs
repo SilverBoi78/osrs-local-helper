@@ -4,6 +4,7 @@
 mod ai;
 mod chat;
 mod money;
+mod train;
 
 use std::path::Path;
 
@@ -56,6 +57,23 @@ enum Command {
         #[arg(long)]
         min: Option<i64>,
         /// Show every method, not just the top ones.
+        #[arg(long)]
+        all: bool,
+        /// Ignore the cache and fetch fresh stats and prices.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Train a skill without losing money: everything you can make, priced live.
+    Train {
+        /// Skill, e.g. fletching or crafting. Leave out for every skill.
+        skill: Option<String>,
+        /// Sort by XP per hour instead of GP per hour.
+        #[arg(long)]
+        xp: bool,
+        /// GP you're willing to lose per XP (default 0: break even or better).
+        #[arg(long, default_value_t = 0.0)]
+        loss: f64,
+        /// Show every option, not just the top ones.
         #[arg(long)]
         all: bool,
         /// Ignore the cache and fetch fresh stats and prices.
@@ -127,7 +145,7 @@ enum ConfigAction {
 
 #[derive(Subcommand)]
 enum DataAction {
-    /// Download the wiki's money-making guides so `osrs money` can rank them too.
+    /// Download the wiki's money-making guides and recipes (for `osrs money` and `osrs train`).
     Update,
 }
 
@@ -195,6 +213,27 @@ async fn main() -> Result<()> {
                 refresh,
             };
             money::money(&hub(&config)?, &name, config.player.is_member(), args).await
+        }
+        Command::Train {
+            skill,
+            xp,
+            loss,
+            all,
+            refresh,
+        } => {
+            let name = config
+                .player
+                .name
+                .clone()
+                .context("no player name set; run `osrs config player <name>`")?;
+            let args = train::Args {
+                skill,
+                xp,
+                loss,
+                all,
+                refresh,
+            };
+            train::train(&hub(&config)?, &name, config.player.is_member(), args).await
         }
         Command::Chat {
             question,

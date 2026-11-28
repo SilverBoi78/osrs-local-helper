@@ -23,8 +23,9 @@ It reads your public stats, live Grand Exchange prices and wiki data, works out 
 
 | Today | Coming next |
 | --- | --- |
-| **Ask in plain English**: "best money for me?", "can I do Vorkath?", "price of a shark?" A local model picks the right tool and the engine supplies every number | XP planner, gear upgrades per GP, boss readiness checks |
-| **Money makers ranked for your account**: GP/hr at live prices, the requirements you meet, and what's almost unlocked | Goals and progress tracking |
+| **Ask in plain English**: "best money for me?", "can I do Vorkath?", "price of a shark?" A local model picks the right tool and the engine supplies every number | XP goals planner, gear upgrades per GP, boss readiness checks |
+| **Train and earn**: every item you can make at your levels (about 3,800 wiki recipes), priced live, so you can train a skill without losing money. Ask "how can I make money training fletching?" | Goals and progress tracking |
+| **Money makers ranked for your account**: GP/hr at live prices, the requirements you meet, and what's almost unlocked | |
 | Quests and diaries through [WikiSync](https://oldschool.runescape.wiki/w/RS:SYNC), so quest-locked methods count | More account types (ironman modes are out of scope for now) |
 | Your stats from the hiscores: levels, XP, combat level, boss kills, clues | |
 | Live GE prices: instant buy/sell, flip margin after tax, hourly volume, buy limit | |
@@ -98,6 +99,7 @@ osrs config player "Your Name"
 osrs player                 # your stats (add --activities for bosses and clues)
 osrs price abyssal whip     # live GE price
 osrs money                  # money makers you can do right now
+osrs train fletching        # train a skill without losing money (--xp for fastest XP, --loss 3 to allow a small loss)
 osrs chat                   # ask questions; /help lists commands that skip the model
 osrs chat "can I do vorkath?"
 osrs ai setup               # pick and download a model that fits your computer
@@ -123,16 +125,18 @@ No GPU? Small models run on the processor, and every screen works without a mode
 
 ### Which models work well
 
-The chat eval ([`data/eval`](data/eval/questions.toml), 52 questions) checks that a model calls the right tool with the right arguments and never states a number the tools didn't return. Results so far:
+The chat eval ([`data/eval`](data/eval/questions.toml), 60 questions) checks that a model calls the right tool with the right arguments and never states a number the tools didn't return. Results so far:
 
 <!-- eval-results -->
 | Model | Runner and GPU | Right tool | Right arguments | Made-up numbers | Median answer time |
 | --- | --- | --- | --- | --- | --- |
-| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 98% | 95% | 0 of 52 | 3.2 s |
-| Qwen3.8 27B | LM Studio, RX 9070 XT (doesn't fit in 16 GB, partly on the CPU) | 100% | 100% | about 2 of 52 ¹ | 20.9 s |
-| Bonsai 27B | LM Studio, RX 9070 XT | 83% | 100% | 2 of 52 | 16.7 s |
+| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 100% | 95% | 0 of 60 | 3.5 s |
+| Qwen3.8 27B ² | LM Studio, RX 9070 XT (doesn't fit in 16 GB, partly on the CPU) | 100% | 100% | about 2 of 52 ¹ | 20.9 s |
+| Bonsai 27B ² | LM Studio, RX 9070 XT | 83% | 100% | 2 of 52 | 16.7 s |
 
 ¹ Its full run flagged 7 answers. Two were a bug in the checker (it misread minus signs), and five were the model doing its own maths or quoting game facts from memory. After a prompt fix, re-running those seven questions left 2. Correct-looking arithmetic still counts: the rule is that every number comes from the engine.
+
+² Measured on the earlier 52-question set, before the training questions were added.
 <!-- /eval-results -->
 
 Tried another model? Run `cargo run -p osrs-eval -- --model <id>` and send us the table line it prints (see [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval)).

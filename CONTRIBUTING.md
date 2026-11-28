@@ -43,7 +43,7 @@ The money engine has **golden tests** (`crates/osrs-engine/tests/golden.rs`): th
 
 ## Testing a model with the chat eval
 
-`osrs-eval` asks a model the 52 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data, so only your model server is involved:
+`osrs-eval` asks a model the 60 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data (including a small hand-written recipe table in `crates/osrs-engine/tests/fixtures/recipes_bucket.json`), so only your model server is involved:
 
 ```sh
 cargo run -p osrs-eval -- --model google/gemma-4-e4b          # first server found

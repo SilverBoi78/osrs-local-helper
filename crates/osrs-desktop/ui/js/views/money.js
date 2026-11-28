@@ -4,12 +4,27 @@
 import { api } from "../api.js";
 import { ago, busy, fmt, h, icon } from "../dom.js";
 import { icons } from "../icons.js";
+import { trainPanel } from "./train.js";
 
 const SYNC_URL = "https://oldschool.runescape.wiki/w/RS:SYNC";
 const SHOW = 12;
 
 export function money(ctx) {
   const page = h("div", { class: "page" });
+  const tabs = pageTabs(ctx);
+  if (ctx.moneyTab === "train") {
+    page.append(
+      tabs,
+      h(
+        "div",
+        { class: "page-head" },
+        h("h1", {}, "Train and earn"),
+        h("p", {}, "Everything you can make at your levels, priced live, so training doesn't cost you."),
+      ),
+    );
+    trainPanel(ctx, page);
+    return page;
+  }
   const state = { lowEffort: false, showAll: false, open: null };
   const body = h("div");
   const updated = h("span");
@@ -40,6 +55,7 @@ export function money(ctx) {
   drawEffort();
 
   page.append(
+    tabs,
     h(
       "div",
       { class: "page-head row", style: { justifyContent: "space-between", alignItems: "flex-end" } },
@@ -233,6 +249,32 @@ export function money(ctx) {
       ),
     );
   }
+}
+
+/** "Money makers | Train and earn" switch at the top of the Money screen. */
+function pageTabs(ctx) {
+  const current = ctx.moneyTab ?? "money";
+  return h(
+    "div",
+    { class: "segmented page-tabs" },
+    [
+      ["Money makers", "money"],
+      ["Train and earn", "train"],
+    ].map(([label, key]) =>
+      h(
+        "button",
+        {
+          class: current === key ? "active" : "",
+          onclick: () => {
+            if (current === key) return;
+            ctx.moneyTab = key;
+            ctx.navigate("money");
+          },
+        },
+        label,
+      ),
+    ),
+  );
 }
 
 /** Compact "best money right now" card for the overview. */

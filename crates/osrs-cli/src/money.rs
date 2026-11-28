@@ -168,5 +168,16 @@ pub async fn data_update(hub: &Hub) -> Result<()> {
         guides.value.len(),
         usable
     );
+    println!("Downloading the wiki's recipes (for `osrs train`)…");
+    let recipes = hub.update_recipes().await?;
+    let priced = recipes
+        .value
+        .iter()
+        .filter_map(osrs_engine::training::Recipe::from_wiki)
+        .count();
+    println!(
+        "Saved {} recipes ({priced} make something that can be priced).",
+        recipes.value.len()
+    );
     Ok(())
 }

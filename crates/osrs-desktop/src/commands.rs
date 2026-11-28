@@ -374,14 +374,18 @@ pub async fn money_report(
 pub struct GuidesInfo {
     count: usize,
     fetched_at: Option<i64>,
+    /// Production recipes, for "Train and earn".
+    recipes: usize,
 }
 
 #[tauri::command]
 pub fn wiki_guides_info(state: State<'_, AppState>) -> CmdResult<GuidesInfo> {
     let local = state.hub.money_guides_local().map_err(|e| message(&e))?;
+    let recipes = state.hub.recipes_local().map_err(|e| message(&e))?;
     Ok(GuidesInfo {
         count: local.as_ref().map(|g| g.value.len()).unwrap_or(0),
         fetched_at: local.map(|g| g.fetched_at),
+        recipes: recipes.map(|r| r.value.len()).unwrap_or(0),
     })
 }
 
@@ -392,9 +396,11 @@ pub async fn update_wiki_guides(state: State<'_, AppState>) -> CmdResult<GuidesI
         .update_money_guides()
         .await
         .map_err(|e| message(&e))?;
+    let recipes = state.hub.update_recipes().await.map_err(|e| message(&e))?;
     Ok(GuidesInfo {
         count: fresh.value.len(),
         fetched_at: Some(fresh.fetched_at),
+        recipes: recipes.value.len(),
     })
 }
 
@@ -460,9 +466,6 @@ pub struct ChatReply {
     slash: bool,
 }
 
-/// Keep the conversation short: small models do better with less context.
-const CHAT_HISTORY: usize = 10;
-
 /// Answer one chat message, streaming progress to the UI.
 #[tauri::command]
 pub async fn chat_send(
@@ -512,7 +515,7 @@ pub async fn chat_send(
     let client = osrs_llm::OpenAiClient::new(state.http.clone(), target.server.base_url.clone());
     let summary = player_summary(&state.hub, player.as_deref(), members).await;
     let system = system_prompt(&summary);
-    let history = state.chat_history().clone();
+    let history = state.chat_history().messages();
     let agent = osrs_llm::AgentConfig::new(target.model.clone());
 
     let turn = osrs_llm::run_turn(
@@ -529,13 +532,7 @@ pub async fn chat_send(
     .await
     .map_err(|e| message(&e))?;
 
-    {
-        let mut history = state.chat_history();
-        history.push(osrs_llm::Message::user(text));
-        history.push(osrs_llm::Message::assistant(turn.answer.clone()));
-        let excess = history.len().saturating_sub(CHAT_HISTORY);
-        history.drain(..excess);
-    }
+    state.chat_history().push(&turn);
     Ok(ChatReply {
         answer: turn.answer,
         tools: turn.tools,
@@ -549,4 +546,41 @@ pub async fn chat_send(
 #[tauri::command]
 pub fn chat_reset(state: State<'_, AppState>) {
     state.chat_history().clear();
+}
+
+/// Everything the player can make, priced live: training that pays for itself.
+#[tauri::command]
+pub async fn training_report(
+    state: State<'_, AppState>,
+    skill: Option<String>,
+    goal: osrs_engine::training::Goal,
+    max_loss_per_xp: f64,
+    force: bool,
+) -> CmdResult<Option<osrs_tools::training::TrainingView>> {
+    let (name, members) = {
+        let c = state.config();
+        (c.player.name.clone(), c.player.is_member())
+    };
+    let Some(name) = name else { return Ok(None) };
+    let skill = match skill.filter(|s| !s.is_empty()) {
+        Some(s) => Some(
+            osrs_tools::training::skill_name(&s)
+                .ok_or_else(|| format!("\"{s}\" isn't a skill"))?
+                .to_string(),
+        ),
+        None => None,
+    };
+    let query = osrs_engine::training::Query {
+        skill,
+        goal,
+        max_loss_per_xp: max_loss_per_xp.max(0.0),
+        lookahead_levels: 5,
+    };
+    let mut view =
+        osrs_tools::training::training_report(&state.hub, &name, members, &query, refresh(force))
+            .await
+            .map_err(|e| message(&e))?;
+    view.report.options.truncate(40);
+    view.report.unlocks_soon.truncate(8);
+    Ok(Some(view))
 }

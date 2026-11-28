@@ -68,6 +68,7 @@ impl Toolbox for Assistant<'_> {
             "item_info" => self.item_info(&args).await,
             "check_requirements" => self.check_requirements(&args).await,
             "wiki_search" => self.wiki_search(&args).await,
+            "training_methods" => self.training_methods(&args).await,
             other => Err(format!("unknown tool {other}")),
         }
     }
@@ -91,8 +92,9 @@ pub fn specs() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "money_methods",
-            "List the best money-making methods the user can do right now, with GP per hour at live \
-             Grand Exchange prices, plus methods they are close to unlocking.",
+            "List the best money-making methods (bossing, skilling guides) the user can do right now, with \
+             GP per hour at live Grand Exchange prices, plus methods they are close to unlocking. For making \
+             money in one named skill (crafting, fletching, smithing...), use training_methods instead.",
             json!({
                 "type": "object",
                 "properties": {
@@ -139,6 +141,23 @@ pub fn specs() -> Vec<ToolSpec> {
                     "method": {"type": "string", "description": "The activity, e.g. \"Vorkath\", \"Barrows\" or \"blood runes\"."}
                 },
                 "required": ["method"]
+            }),
+        ),
+        ToolSpec::new(
+            "training_methods",
+            "Find ways to train a skill without losing money (or while making money): every item the \
+             user can make at their levels, priced at live GE prices, with profit, GP per XP, XP per hour \
+             and GP per hour. Use it for questions like \"make money while training fletching\" or \
+             \"cheapest way to train crafting\". Call it again with a different goal or allowed loss to compare.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "skill": {"type": "string", "description": "The skill to train, e.g. \"Fletching\". Always set it when the user names a skill; omit only to look across every skill."},
+                    "goal": {"type": "string", "enum": ["profit", "xp"], "description": "profit: most GP per hour (default). xp: most XP per hour within the allowed loss."},
+                    "max_loss_per_xp": {"type": "number", "minimum": 0, "description": "GP the user accepts losing per XP. 0 (default) means only break-even or profitable; 2 to 5 is a small loss, 10 or more is buying XP."},
+                    "f2p": {"type": "boolean", "description": "Only free-to-play recipes."},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "How many to return (default 6)."}
+                }
             }),
         ),
         ToolSpec::new(
@@ -632,6 +651,132 @@ impl Assistant<'_> {
         })
     }
 
+    async fn training_methods(&self, args: &Value) -> Result<ToolOutput, String> {
+        use osrs_engine::training::{Goal, Query};
+        let name = self.own_name()?;
+        let skill = match str_arg(args, "skill") {
+            Some(s) => Some(
+                crate::training::skill_name(s)
+                    .ok_or_else(|| format!("\"{s}\" isn't a skill name."))?
+                    .to_string(),
+            ),
+            None => None,
+        };
+        let goal = match str_arg(args, "goal") {
+            Some("xp") => Goal::Xp,
+            _ => Goal::Profit,
+        };
+        let max_loss = args
+            .get("max_loss_per_xp")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .max(0.0);
+        let f2p = args.get("f2p").and_then(Value::as_bool).unwrap_or(false);
+        let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(6) as usize;
+        let query = Query {
+            skill: skill.clone(),
+            goal,
+            max_loss_per_xp: max_loss,
+            lookahead_levels: 5,
+        };
+        let view = crate::training::training_report(
+            self.hub,
+            name,
+            self.members && !f2p,
+            &query,
+            Refresh::IfStale,
+        )
+        .await
+        .map_err(|e| store_message(&e, name))?;
+        let r = &view.report;
+
+        let mut out = Map::new();
+        out.insert("player".into(), view.player.clone().into());
+        if let Some(skill) = &view.skill {
+            out.insert("skill".into(), skill.clone().into());
+            out.insert(
+                "your_level".into(),
+                view.level.map(Value::from).unwrap_or("unknown".into()),
+            );
+        }
+        out.insert(
+            "goal".into(),
+            match goal {
+                Goal::Profit => "most GP per hour",
+                Goal::Xp => "most XP per hour",
+            }
+            .into(),
+        );
+        out.insert("allowed_loss_per_xp".into(), round1(max_loss).into());
+        out.insert(
+            "options".into(),
+            r.options
+                .iter()
+                .take(limit)
+                .map(|o| training_json(o, false))
+                .collect(),
+        );
+        if r.options.len() > limit {
+            out.insert("more_options".into(), (r.options.len() - limit).into());
+        }
+        if !r.unlocks_soon.is_empty() {
+            out.insert(
+                "unlocks_soon".into(),
+                r.unlocks_soon
+                    .iter()
+                    .take(3)
+                    .map(|o| training_json(o, true))
+                    .collect(),
+            );
+        }
+        if r.options.is_empty() {
+            out.insert(
+                "note".into(),
+                if max_loss == 0.0 {
+                    "Nothing the user can make breaks even at today's prices. Try again with a small max_loss_per_xp (e.g. 2) to find the cheapest training."
+                } else {
+                    "Nothing the user can make fits within that loss."
+                }
+                .into(),
+            );
+        }
+        out.insert(
+            "how_to_read".into(),
+            "result says whether each option makes or costs money overall. Materials are bought and products \
+             sold on the GE after tax. Per-hour figures are estimates including bank trips, capped by GE \
+             buy limits and how much sells. Recipes don't list quest requirements."
+                .into(),
+        );
+        if !r.unknown_levels.is_empty() {
+            out.insert("skipped_unknown_levels".into(), json!(r.unknown_levels));
+        }
+        out.insert(
+            "prices_updated".into(),
+            describe_age(view.prices_fetched_at, now()).into(),
+        );
+        let summary = match r.options.first() {
+            Some(best) => format!(
+                "{} options · best: {} {}",
+                r.options.len(),
+                best.name,
+                match goal {
+                    Goal::Xp => best
+                        .xp_per_hour
+                        .map(|x| format!("{} XP/hr", gp(x.round() as i64))),
+                    Goal::Profit => best
+                        .gp_per_hour
+                        .map(|g| format!("{}/hr", gp(g.round() as i64))),
+                }
+                .unwrap_or_else(|| format!("{:+.1} gp/xp", best.gp_per_xp))
+            ),
+            None => "Nothing pays for itself".to_string(),
+        };
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
     async fn wiki_search(&self, args: &Value) -> Result<ToolOutput, String> {
         let query = str_arg(args, "query").ok_or("missing query")?;
         let found = self
@@ -658,6 +803,95 @@ impl Assistant<'_> {
             summary,
         })
     }
+}
+
+fn round1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+fn training_json(o: &osrs_engine::training::TrainingOption, locked: bool) -> Value {
+    let mut m = Map::new();
+    m.insert("make".into(), o.name.clone().into());
+    m.insert("level".into(), o.level.into());
+    if locked && let Some(missing) = &o.missing {
+        m.insert("still_needs".into(), missing.clone().into());
+    }
+    // Spelled out both ways: small models misread the sign of one number.
+    if o.gp_per_xp >= 0.0 {
+        m.insert("result".into(), "makes money".into());
+        m.insert("profit_per_xp".into(), round1(o.gp_per_xp).into());
+    } else {
+        m.insert("result".into(), "costs money".into());
+        m.insert("loss_per_xp".into(), round1(-o.gp_per_xp).into());
+    }
+    if o.profit_per_action >= 0.0 {
+        m.insert(
+            "profit_each".into(),
+            (o.profit_per_action.round() as i64).into(),
+        );
+    } else {
+        m.insert(
+            "loss_each".into(),
+            (-o.profit_per_action.round() as i64).into(),
+        );
+    }
+    m.insert("xp_each".into(), round1(o.xp_per_action).into());
+    match (o.xp_per_hour, o.gp_per_hour) {
+        (Some(xp), Some(gp)) => {
+            m.insert("xp_per_hour".into(), (xp.round() as i64).into());
+            if gp >= 0.0 {
+                m.insert("profit_per_hour".into(), (gp.round() as i64).into());
+            } else {
+                m.insert("loss_per_hour".into(), (-gp.round() as i64).into());
+            }
+        }
+        _ => {
+            m.insert("per_hour".into(), "unknown speed".into());
+        }
+    }
+    if let Some(why) = &o.limited_by {
+        m.insert("per_hour_limited_by".into(), why.clone().into());
+    }
+    if !locked {
+        let materials: Vec<String> = o
+            .materials
+            .iter()
+            .map(|p| {
+                format!(
+                    "{} x {} at {} each",
+                    round1(p.quantity),
+                    p.item,
+                    p.price.round()
+                )
+            })
+            .collect();
+        m.insert("buy".into(), json!(materials));
+        m.insert(
+            "sell".into(),
+            format!(
+                "{} x {} at {} each",
+                round1(o.product.quantity),
+                o.product.item,
+                o.product.price.round()
+            )
+            .into(),
+        );
+        m.insert(
+            "product_traded_last_hour".into(),
+            o.product_traded_last_hour.into(),
+        );
+        let mut needs: Vec<String> = o.also_needs.clone();
+        needs.extend(o.tools.iter().cloned());
+        needs.extend(o.facility.iter().cloned());
+        if !needs.is_empty() {
+            m.insert("also_needs".into(), json!(needs));
+        }
+        if !o.warnings.is_empty() {
+            m.insert("warnings".into(), json!(o.warnings));
+        }
+    }
+    m.insert("wiki".into(), o.wiki.clone().into());
+    Value::Object(m)
 }
 
 fn skill_names(req: &money::Requirement, out: &mut Vec<String>) {
@@ -781,6 +1015,8 @@ pub fn system_prompt(summary: &str) -> String {
          - Don't do your own maths (differences, totals, per-dose prices) and don't quote level requirements from memory. Give the tool's numbers as they are, or look the requirement up.\n\
          - If a tool says a requirement is unknown, say it's unknown. Never assume it's met.\n\
          - When you recommend something, include its wiki link from the tool result.\n\
+         - If a follow-up needs data you don't have above, call a tool instead of guessing.\n\
+         - Think it through like an experienced player. For training while making money, use training_methods (leave skill out to search every skill rather than asking which one); if nothing fits, call it again allowing a small loss or with goal xp, and weigh the trade-offs (GP per hour vs XP per hour, market warnings, what it needs) before recommending.\n\
          - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\
          - Only normal accounts are supported, not ironman modes."
     )
@@ -796,6 +1032,7 @@ pub enum Slash {
     Price(String),
     Item(String),
     Wiki(String),
+    Train { skill: Option<String>, xp: bool },
 }
 
 impl Slash {
@@ -826,6 +1063,22 @@ impl Slash {
             "price" | "ge" => need("item", "/price abyssal whip").map(Slash::Price),
             "item" | "alch" => need("item", "/item rune platebody").map(Slash::Item),
             "wiki" => need("page", "/wiki vorkath").map(Slash::Wiki),
+            "train" => {
+                let words: Vec<&str> = arg.split_whitespace().collect();
+                let xp = words.iter().any(|w| w.eq_ignore_ascii_case("xp"));
+                let skill: Vec<&str> = words
+                    .iter()
+                    .filter(|w| !w.eq_ignore_ascii_case("xp"))
+                    .copied()
+                    .collect();
+                let skill = (!skill.is_empty()).then(|| skill.join(" "));
+                match &skill {
+                    Some(s) if crate::training::skill_name(s).is_none() => {
+                        Err(format!("\"{s}\" isn't a skill. Try `/train fletching`."))
+                    }
+                    _ => Ok(Slash::Train { skill, xp }),
+                }
+            }
             other => Err(format!(
                 "I don't know /{other}. Type /help to see the commands."
             )),
@@ -840,6 +1093,10 @@ impl Slash {
             Slash::Price(item) => ("price_lookup", json!({ "item": item })),
             Slash::Item(item) => ("item_info", json!({ "item": item })),
             Slash::Wiki(q) => ("wiki_search", json!({ "query": q })),
+            Slash::Train { skill, xp } => (
+                "training_methods",
+                json!({"skill": skill, "goal": if *xp { "xp" } else { "profit" }}),
+            ),
         })
     }
 }
@@ -849,6 +1106,7 @@ pub const SLASH_HELP: &str = "These work without the AI model:\n\
 - `/price <item>` live GE price\n\
 - `/item <item>` alch values and item facts\n\
 - `/player [name]` stats for you or someone else\n\
+- `/train <skill>` train without losing money (add `xp` for fastest XP)\n\
 - `/wiki <topic>` search the wiki";
 
 /// Run a slash command and write the result as short Markdown.
@@ -992,6 +1250,55 @@ pub fn render(tool: &str, v: &Value) -> String {
                 }
             ));
         }
+        "training_methods" => {
+            let what = match v.get("skill").and_then(Value::as_str) {
+                Some(skill) => format!("{skill} (level {})", v["your_level"]),
+                None => "every skill".into(),
+            };
+            out.push_str(&format!("**Training {what} without losing money**\n"));
+            let line = |o: &Value, out: &mut String| {
+                let gp_hr = o
+                    .get("profit_per_hour")
+                    .and_then(num)
+                    .or_else(|| o.get("loss_per_hour").and_then(num).map(|l| -l));
+                let per_hour = match (gp_hr, o.get("xp_per_hour").and_then(num)) {
+                    (Some(g), Some(x)) => format!("{}/hr · {} XP/hr", gp(g), gp(x)),
+                    _ => "speed varies".into(),
+                };
+                let per_xp = o
+                    .get("profit_per_xp")
+                    .and_then(Value::as_f64)
+                    .or_else(|| o.get("loss_per_xp").and_then(Value::as_f64).map(|l| -l))
+                    .unwrap_or_default();
+                let extra = o
+                    .get("still_needs")
+                    .and_then(Value::as_str)
+                    .map(|n| format!(" · needs {n}"))
+                    .unwrap_or_default();
+                out.push_str(&format!(
+                    "- [{}]({}) lvl {} · **{per_xp:+} gp/xp** · {per_hour}{extra}\n",
+                    o["make"].as_str().unwrap_or_default(),
+                    o["wiki"].as_str().unwrap_or_default(),
+                    o["level"],
+                ));
+            };
+            for o in v["options"].as_array().into_iter().flatten() {
+                line(o, &mut out);
+            }
+            if v["options"].as_array().is_some_and(Vec::is_empty) {
+                out.push_str("- Nothing you can make breaks even at today's prices.\n");
+            }
+            if let Some(soon) = v.get("unlocks_soon").and_then(Value::as_array) {
+                out.push_str("\n**Unlocks soon**\n");
+                for o in soon {
+                    line(o, &mut out);
+                }
+            }
+            out.push_str(&format!(
+                "\nGP/XP of 0 or more pays for itself. Estimates per hour include bank trips. Prices updated {}.",
+                s("prices_updated")
+            ));
+        }
         "wiki_search" => {
             for r in v["results"].as_array().into_iter().flatten() {
                 out.push_str(&format!(
@@ -1029,6 +1336,14 @@ mod tests {
         assert_eq!(Slash::parse("/player"), Some(Ok(Slash::Player(None))));
         assert!(matches!(Slash::parse("/price"), Some(Err(_))));
         assert!(matches!(Slash::parse("/dance"), Some(Err(_))));
+        assert_eq!(
+            Slash::parse("/train fletch xp"),
+            Some(Ok(Slash::Train {
+                skill: Some("fletch".into()),
+                xp: true
+            }))
+        );
+        assert!(matches!(Slash::parse("/train dancing"), Some(Err(_))));
     }
 
     #[test]

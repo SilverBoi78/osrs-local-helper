@@ -142,3 +142,100 @@ fn curated_item_names_exist() {
         }
     }
 }
+
+// ---- Training that pays for itself ----
+
+fn recipes() -> Vec<osrs_engine::training::Recipe> {
+    #[derive(serde::Deserialize)]
+    struct Bucket {
+        bucket: Vec<Row>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Row {
+        page_name: String,
+        production_json: String,
+    }
+    // A hand-written stand-in for the wiki's recipe table (which is
+    // downloaded on the player's computer, never stored here).
+    let rows: Bucket = serde_json::from_str(&read("tests/fixtures/recipes_bucket.json")).unwrap();
+    rows.bucket
+        .into_iter()
+        .filter_map(|r| {
+            osrs_engine::training::Recipe::from_wiki(&osrs_data::WikiRecipe {
+                page: r.page_name,
+                data: serde_json::from_str(&r.production_json).unwrap(),
+            })
+        })
+        .collect()
+}
+
+fn training(
+    account: &Account,
+    skill: Option<&str>,
+    goal: osrs_engine::training::Goal,
+    loss: f64,
+) -> String {
+    use osrs_engine::training::{Query, TrainingOption, rank};
+    let report = rank(
+        &recipes(),
+        account,
+        &prices(),
+        &GeTax::default(),
+        &Query {
+            skill: skill.map(str::to_string),
+            goal,
+            max_loss_per_xp: loss,
+            lookahead_levels: 5,
+        },
+    );
+    let row = |o: &TrainingOption| {
+        format!(
+            "  {:<18} {:<9} lvl {:>2}  {:>+6.1} gp/xp  {:>8} gp/h  {:>7} xp/h{}{}\n",
+            o.name,
+            o.skill,
+            o.level,
+            o.gp_per_xp,
+            o.gp_per_hour
+                .map(|g| gp(g.round() as i64))
+                .unwrap_or("?".into()),
+            o.xp_per_hour
+                .map(|x| gp(x.round() as i64))
+                .unwrap_or("?".into()),
+            o.limited_by
+                .as_ref()
+                .map(|l| format!("  [{l}]"))
+                .unwrap_or_default(),
+            o.missing
+                .as_ref()
+                .map(|m| format!("  needs {m}"))
+                .unwrap_or_default(),
+        )
+    };
+    let mut out = format!("OPTIONS ({})\n", report.options.len());
+    report.options.iter().for_each(|o| out.push_str(&row(o)));
+    out.push_str(&format!("UNLOCKS SOON ({})\n", report.unlocks_soon.len()));
+    report
+        .unlocks_soon
+        .iter()
+        .for_each(|o| out.push_str(&row(o)));
+    out.push_str(&format!(
+        "considered {} · not tradeable {} · no market {} · too costly {}\n",
+        report.considered, report.not_tradeable, report.no_market, report.too_costly
+    ));
+    out
+}
+
+#[test]
+fn mid_level_main_training() {
+    use osrs_engine::training::Goal;
+    let p = player("tests/fixtures/hiscores_mid_main.json");
+    let account = Account::new(&p, None, true);
+    let mut out = String::new();
+    out.push_str("== every skill, break even, by profit\n");
+    out.push_str(&training(&account, None, Goal::Profit, 0.0));
+    out.push_str("== every skill, up to 5 gp/xp loss, by xp\n");
+    out.push_str(&training(&account, None, Goal::Xp, 5.0));
+    out.push_str("== fletching only\n");
+    out.push_str(&training(&account, Some("Fletching"), Goal::Profit, 0.0));
+    insta::assert_snapshot!("mid_main_training", out);
+}

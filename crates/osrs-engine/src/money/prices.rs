@@ -21,6 +21,7 @@ pub struct ItemPrice {
     pub hour_volume: Option<u64>,
     /// GE buy limit per 4 hours.
     pub limit: Option<u32>,
+    pub members: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -54,6 +55,7 @@ impl PriceBook {
                     sell,
                     hour_volume: h.map(|h| h.total_volume()),
                     limit: item.limit,
+                    members: item.members,
                 };
                 (item.name.to_lowercase(), price)
             })

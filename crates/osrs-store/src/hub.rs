@@ -13,7 +13,7 @@ use osrs_data::hiscores::normalize_name;
 use osrs_data::prices::{AverageSnapshot, search_items};
 use osrs_data::{
     HiscoresClient, ItemMapping, LatestPrice, Player, PricesClient, SyncData, WikiClient,
-    WikiGuide, WikiPage, WikiSyncClient,
+    WikiGuide, WikiPage, WikiRecipe, WikiSyncClient,
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -32,6 +32,7 @@ pub mod ttl {
 }
 
 const GUIDES_KEY: &str = "wiki:money_guides";
+const RECIPES_KEY: &str = "wiki:recipes";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Refresh {
@@ -96,6 +97,7 @@ pub struct Hub {
     latest: Memo<HashMap<u32, LatestPrice>>,
     one_hour: Memo<AverageSnapshot>,
     guides: Memo<Vec<WikiGuide>>,
+    recipes: Memo<Vec<WikiRecipe>>,
 }
 
 impl Hub {
@@ -110,6 +112,7 @@ impl Hub {
             latest: Mutex::default(),
             one_hour: Mutex::default(),
             guides: Mutex::default(),
+            recipes: Mutex::default(),
         }
     }
 
@@ -150,6 +153,7 @@ impl Hub {
         *lock(&self.latest) = None;
         *lock(&self.one_hour) = None;
         *lock(&self.guides) = None;
+        *lock(&self.recipes) = None;
         Ok(())
     }
 
@@ -300,6 +304,63 @@ impl Hub {
             || client.money_guides(),
         )
         .await
+    }
+
+    /// The wiki's production recipes as last downloaded, without touching
+    /// the network. `None` until [`Hub::update_recipes`] has run once.
+    pub fn recipes_local(&self) -> Result<Option<Fresh<Arc<Vec<WikiRecipe>>>>> {
+        if let Some(hit) = lock(&self.recipes).as_ref() {
+            return Ok(Some(hit.clone()));
+        }
+        let Some(row) = self.store.cache_get(RECIPES_KEY)? else {
+            return Ok(None);
+        };
+        let fresh = Fresh {
+            value: Arc::new(serde_json::from_str(&row.value)?),
+            fetched_at: row.fetched_at,
+            origin: if now() - row.fetched_at < ttl::GUIDES {
+                Origin::Cache
+            } else {
+                Origin::Stale
+            },
+        };
+        *lock(&self.recipes) = Some(fresh.clone());
+        Ok(Some(fresh))
+    }
+
+    /// Download every recipe from the wiki (about 16 requests).
+    pub async fn update_recipes(&self) -> Result<Fresh<Arc<Vec<WikiRecipe>>>> {
+        let Some(client) = &self.wiki else {
+            return Ok(Fresh {
+                value: Arc::new(Vec::new()),
+                fetched_at: now(),
+                origin: Origin::Cache,
+            });
+        };
+        self.memoized(
+            &self.recipes,
+            RECIPES_KEY,
+            ttl::GUIDES,
+            Refresh::Force,
+            || client.recipes(),
+        )
+        .await
+    }
+
+    /// The recipes, downloading them the first time they're needed and
+    /// refreshing them weekly. Falls back to the old copy when offline.
+    pub async fn recipes(&self) -> Result<Fresh<Arc<Vec<WikiRecipe>>>> {
+        match self.recipes_local()? {
+            Some(local) if local.origin != Origin::Stale => Ok(local),
+            Some(stale) => match self.update_recipes().await {
+                Ok(fresh) => Ok(fresh),
+                Err(err) => {
+                    tracing::warn!(error = %err, "couldn't refresh recipes; using the old copy");
+                    Ok(stale)
+                }
+            },
+            None => self.update_recipes().await,
+        }
     }
 
     /// Search the wiki. Results are cached for a day.

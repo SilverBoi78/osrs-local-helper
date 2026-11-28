@@ -7,6 +7,7 @@ pub mod combat;
 pub mod ge;
 pub mod money;
 pub mod skills;
+pub mod training;
 pub mod xp;
 
 pub use combat::{CombatLevel, combat_level};

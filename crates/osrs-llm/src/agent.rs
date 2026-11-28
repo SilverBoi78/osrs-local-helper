@@ -113,6 +113,51 @@ pub struct Turn {
     pub failure: Option<String>,
     pub seconds: f64,
     pub requests: u32,
+    /// This turn's messages (question, tool calls and results, answer), to
+    /// keep in the conversation.
+    #[serde(skip)]
+    pub transcript: Vec<Message>,
+}
+
+/// The conversation so far. Earlier turns are kept as question and answer
+/// only; the latest turn keeps its tool results too, so a follow-up ("which
+/// of those sells best?") can use the numbers without fetching them again.
+#[derive(Debug, Clone, Default)]
+pub struct Conversation {
+    turns: Vec<Vec<Message>>,
+}
+
+/// Turns kept; small models do better with a short context.
+const KEEP_TURNS: usize = 5;
+
+impl Conversation {
+    pub fn push(&mut self, turn: &Turn) {
+        self.turns.push(turn.transcript.clone());
+        let excess = self.turns.len().saturating_sub(KEEP_TURNS);
+        self.turns.drain(..excess);
+    }
+
+    pub fn clear(&mut self) {
+        self.turns.clear();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.turns.is_empty()
+    }
+
+    /// The history to send with the next question.
+    pub fn messages(&self) -> Vec<Message> {
+        let mut out = Vec::new();
+        for (i, turn) in self.turns.iter().enumerate() {
+            if i + 1 == self.turns.len() {
+                out.extend(turn.iter().cloned());
+            } else {
+                out.extend(turn.first().cloned());
+                out.extend(turn.last().cloned().filter(|_| turn.len() > 1));
+            }
+        }
+        out
+    }
 }
 
 /// Answer one user message.
@@ -192,8 +237,15 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
             } else {
                 reply.content.clone()
             };
+            messages.push(Message::assistant(answer.clone()));
             return Ok(finish(
-                answer, records, None, user, system, started, requests,
+                answer,
+                records,
+                None,
+                &messages,
+                history.len() + 1,
+                started,
+                requests,
             ));
         }
 
@@ -252,12 +304,13 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
                         on_event(AgentEvent::Text {
                             text: answer.clone(),
                         });
+                        messages.push(Message::assistant(answer.clone()));
                         return Ok(finish(
                             answer,
                             records,
                             Some(failure),
-                            user,
-                            system,
+                            &messages,
+                            history.len() + 1,
                             started,
                             requests,
                         ));
@@ -320,22 +373,34 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
     }
 }
 
+/// `messages` is everything sent this turn (system, history, question,
+/// tool traffic, answer); this turn's part starts at `turn_start`.
 fn finish(
     answer: String,
     tools: Vec<ToolRecord>,
     failure: Option<String>,
-    user: &str,
-    system: &str,
+    messages: &[Message],
+    turn_start: usize,
     started: Instant,
     requests: u32,
 ) -> Turn {
     let contents: Vec<&Value> = tools.iter().map(|t| &t.content).collect();
     let args: Vec<&Value> = tools.iter().map(|t| &t.arguments).collect();
     let all: Vec<&Value> = contents.into_iter().chain(args).collect();
+    // Numbers may come from the system prompt, the question, or anything
+    // earlier in the conversation (including the last turn's tool results).
+    let context: Vec<&str> = messages[..messages.len() - 1]
+        .iter()
+        .filter_map(|m| match m {
+            Message::System { content } | Message::User { content } => Some(content.as_str()),
+            Message::Tool { content, .. } => Some(content.as_str()),
+            Message::Assistant { .. } => None,
+        })
+        .collect();
     let ungrounded = if failure.is_some() {
         Vec::new()
     } else {
-        grounding::ungrounded(&answer, &[user, system], &all)
+        grounding::ungrounded(&answer, &context, &all)
     };
     Turn {
         answer,
@@ -344,6 +409,7 @@ fn finish(
         failure,
         seconds: started.elapsed().as_secs_f64(),
         requests,
+        transcript: messages[turn_start.min(messages.len())..].to_vec(),
     }
 }
 
@@ -526,6 +592,46 @@ mod tests {
             .map(|(i, _)| i)
             .collect();
         assert_eq!(systems, vec![0]);
+    }
+
+    #[tokio::test]
+    async fn conversation_keeps_the_last_tool_results() {
+        let script = Script::new(vec![
+            call(r#"{"item":"whip"}"#),
+            text("1.41M."),
+            text("Yes."),
+        ]);
+        let mut convo = Conversation::default();
+        let first = run_turn(
+            &script,
+            &Tools,
+            &AgentConfig::new("m"),
+            "s",
+            &convo.messages(),
+            "whip?",
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(first.transcript.len(), 4, "question, call, result, answer");
+        convo.push(&first);
+        assert!(matches!(convo.messages()[2], Message::Tool { .. }));
+        let second = run_turn(
+            &script,
+            &Tools,
+            &AgentConfig::new("m"),
+            "s",
+            &convo.messages(),
+            "sure?",
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+        convo.push(&second);
+        // The older turn shrinks to question and answer.
+        let msgs = convo.messages();
+        assert_eq!(msgs.len(), 4);
+        assert!(msgs.iter().all(|m| !matches!(m, Message::Tool { .. })));
     }
 
     #[tokio::test]

@@ -1,0 +1,64 @@
+{
+ "bucket": [
+  {
+   "page_name": "Yew longbow (u)",
+   "production_json": "{\"ticks\": \"3\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Yew logs\"}], \"skills\": [{\"experience\": \"75\", \"level\": \"70\", \"name\": \"Fletching\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Yew longbow (u)\"}, \"tools\": \"Knife\"}"
+  },
+  {
+   "page_name": "Yew longbow",
+   "production_json": "{\"ticks\": \"2\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Yew longbow (u)\"}, {\"quantity\": \"1\", \"name\": \"Bow string\"}], \"skills\": [{\"experience\": \"75\", \"level\": \"70\", \"name\": \"Fletching\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Yew longbow\"}}"
+  },
+  {
+   "page_name": "Magic longbow (u)",
+   "production_json": "{\"ticks\": \"3\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Magic logs\"}], \"skills\": [{\"experience\": \"91.5\", \"level\": \"85\", \"name\": \"Fletching\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Magic longbow (u)\"}, \"tools\": \"Knife\"}"
+  },
+  {
+   "page_name": "Magic longbow",
+   "production_json": "{\"ticks\": \"2\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Magic longbow (u)\"}, {\"quantity\": \"1\", \"name\": \"Bow string\"}], \"skills\": [{\"experience\": \"91.5\", \"level\": \"85\", \"name\": \"Fletching\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Magic longbow\"}}"
+  },
+  {
+   "page_name": "Bow string",
+   "production_json": "{\"ticks\": \"3\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Flax\"}], \"skills\": [{\"experience\": \"15\", \"level\": \"10\", \"name\": \"Crafting\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Bow string\"}, \"facilities\": \"Spinning wheel\"}"
+  },
+  {
+   "page_name": "Diamond",
+   "production_json": "{\"ticks\": \"2\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Uncut diamond\"}], \"skills\": [{\"experience\": \"107.5\", \"level\": \"43\", \"name\": \"Crafting\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Diamond\"}, \"tools\": \"Chisel\"}"
+  },
+  {
+   "page_name": "Onyx",
+   "production_json": "{\"ticks\": \"2\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Uncut onyx\"}], \"skills\": [{\"experience\": \"167.5\", \"level\": \"67\", \"name\": \"Crafting\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Onyx\"}, \"tools\": \"Chisel\"}"
+  },
+  {
+   "page_name": "Steel bar",
+   "production_json": "{\"ticks\": \"4\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Iron ore\"}, {\"quantity\": \"2\", \"name\": \"Coal\"}], \"skills\": [{\"experience\": \"17.5\", \"level\": \"30\", \"name\": \"Smithing\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Steel bar\"}, \"facilities\": \"Furnace\"}"
+  },
+  {
+   "page_name": "Steel cannonball",
+   "production_json": "{\"ticks\": \"8\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Steel bar\"}], \"skills\": [{\"experience\": \"25.6\", \"level\": \"35\", \"name\": \"Smithing\"}], \"members\": true, \"output\": {\"quantity\": \"4\", \"name\": \"Steel cannonball\"}, \"tools\": \"Ammo mould\", \"facilities\": \"Furnace\"}"
+  },
+  {
+   "page_name": "Adamantite bar",
+   "production_json": "{\"ticks\": \"4\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Adamantite ore\"}, {\"quantity\": \"6\", \"name\": \"Coal\"}], \"skills\": [{\"experience\": \"37.5\", \"level\": \"70\", \"name\": \"Smithing\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Adamantite bar\"}, \"facilities\": \"Furnace\"}"
+  },
+  {
+   "page_name": "Shark",
+   "production_json": "{\"ticks\": \"4\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Raw shark\"}], \"skills\": [{\"experience\": \"210\", \"level\": \"80\", \"name\": \"Cooking\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Shark\"}, \"facilities\": \"Range\"}"
+  },
+  {
+   "page_name": "Ranarr weed",
+   "production_json": "{\"ticks\": \"0\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Grimy ranarr weed\"}], \"skills\": [{\"experience\": \"7.5\", \"level\": \"25\", \"name\": \"Herblore\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Ranarr weed\"}}"
+  },
+  {
+   "page_name": "Toadflax",
+   "production_json": "{\"ticks\": \"0\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Grimy toadflax\"}], \"skills\": [{\"experience\": \"8\", \"level\": \"30\", \"name\": \"Herblore\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Toadflax\"}}"
+  },
+  {
+   "page_name": "Snapdragon",
+   "production_json": "{\"ticks\": \"0\", \"materials\": [{\"quantity\": \"1\", \"name\": \"Grimy snapdragon\"}], \"skills\": [{\"experience\": \"11.8\", \"level\": \"59\", \"name\": \"Herblore\"}], \"members\": true, \"output\": {\"quantity\": \"1\", \"name\": \"Snapdragon\"}}"
+  },
+  {
+   "page_name": "Agility Pyramid",
+   "production_json": "{\"materials\": [], \"skills\": [{\"experience\": \"Varies\", \"level\": \"30\", \"name\": \"Agility\"}], \"output\": \"\"}"
+  }
+ ]
+}

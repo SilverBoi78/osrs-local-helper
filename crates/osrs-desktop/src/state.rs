@@ -10,7 +10,7 @@ pub struct AppState {
     pub http: osrs_data::reqwest::Client,
     /// The chat so far (questions and final answers only, to keep the
     /// context small for local models).
-    pub chat: Mutex<Vec<osrs_llm::Message>>,
+    pub chat: Mutex<osrs_llm::Conversation>,
 }
 
 impl AppState {
@@ -32,7 +32,7 @@ impl AppState {
         self.config.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn chat_history(&self) -> MutexGuard<'_, Vec<osrs_llm::Message>> {
+    pub fn chat_history(&self) -> MutexGuard<'_, osrs_llm::Conversation> {
         self.chat.lock().unwrap_or_else(|e| e.into_inner())
     }
 
