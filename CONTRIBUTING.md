@@ -22,6 +22,7 @@ data/money       hand-checked money-making methods (CC BY-NC-SA 3.0, from the wi
 data/models.toml the local models the app recommends
 data/eval        chat eval questions and the tool each should call
 data/training    XP rates by level for the planner, from the wiki's training guides
+data/bosses      boss requirements and recommended levels, from the wiki's strategy guides
 scripts/         install, AI setup and uninstall scripts (.sh and .ps1)
 docs/PLAN.md     the multi-phase plan
 ```
@@ -44,7 +45,7 @@ The money engine has **golden tests** (`crates/osrs-engine/tests/golden.rs`): th
 
 ## Testing a model with the chat eval
 
-`osrs-eval` asks a model the 70 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data (including a small hand-written recipe table in `crates/osrs-engine/tests/fixtures/recipes_bucket.json`), so only your model server is involved:
+`osrs-eval` asks a model the 77 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data (including a small hand-written recipe table in `crates/osrs-engine/tests/fixtures/recipes_bucket.json`), so only your model server is involved:
 
 ```sh
 cargo run -p osrs-eval -- --model google/gemma-4-e4b          # first server found

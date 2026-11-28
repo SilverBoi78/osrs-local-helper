@@ -365,6 +365,19 @@ pub async fn money_report(
     let mut view = osrs_tools::money::money_report(&state.hub, &name, members, &options)
         .await
         .map_err(|e| message(&e))?;
+    // Mark methods that train a goal skill.
+    let goal_skills = {
+        let levels = state.config().levels.clone();
+        osrs_tools::journal::goal_skills(&state.hub, &name, members, &levels).await
+    };
+    if !goal_skills.is_empty() {
+        let r = &view.report;
+        for e in r.available.iter().chain(&r.unconfirmed).chain(&r.nearly) {
+            if let Some(skill) = osrs_tools::assistant::trains_goal(&e.method, &goal_skills) {
+                view.goal_methods.insert(e.method.id.clone(), skill);
+            }
+        }
+    }
     // The screen shows the top of each list; don't ship hundreds of methods.
     let report = &mut view.report;
     report.available.truncate(40);
@@ -469,6 +482,8 @@ pub struct ChatReply {
     model: Option<String>,
     /// Answered by a slash command, without the model.
     slash: bool,
+    /// Notes the model asked to remember, waiting for approval.
+    pending_notes: Vec<osrs_tools::journal::Note>,
 }
 
 /// Answer one chat message, streaming progress to the UI.
@@ -511,6 +526,7 @@ pub async fn chat_send(
             failure: None,
             model: None,
             slash: true,
+            pending_notes: Vec::new(),
         });
     }
 
@@ -550,6 +566,11 @@ pub async fn chat_send(
         failure: turn.failure,
         model: Some(target.model),
         slash: false,
+        pending_notes: osrs_tools::journal::notes(&state.hub)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|n| !n.approved)
+            .collect(),
     })
 }
 
@@ -897,4 +918,93 @@ pub fn set_level(state: State<'_, AppState>, skill: String, level: Option<u32>) 
             c.levels.remove(&skill);
         }
     })
+}
+
+// ---- Goals, progress, notes, bosses ----
+
+fn who(state: &AppState) -> CmdResult<(String, bool, std::collections::BTreeMap<String, u32>)> {
+    let c = state.config();
+    Ok((
+        c.player
+            .name
+            .clone()
+            .ok_or("Set your RuneScape name first.")?,
+        c.player.is_member(),
+        c.levels.clone(),
+    ))
+}
+
+#[tauri::command]
+pub async fn goals_list(
+    state: State<'_, AppState>,
+) -> CmdResult<Vec<osrs_tools::journal::GoalView>> {
+    let (name, members, levels) = who(&state)?;
+    osrs_tools::journal::goal_progress(&state.hub, &name, members, &levels)
+        .await
+        .map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub fn goal_add(state: State<'_, AppState>, goal: osrs_engine::goals::Goal) -> CmdResult<i64> {
+    osrs_tools::journal::add_goal(&state.hub, &goal).map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub fn goal_remove(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    osrs_tools::journal::remove_goal(&state.hub, id).map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub fn progress(
+    state: State<'_, AppState>,
+    days: u32,
+) -> CmdResult<osrs_tools::journal::ProgressView> {
+    let (name, _, _) = who(&state)?;
+    osrs_tools::journal::progress(&state.hub, &name, days.clamp(1, 365)).map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub fn notes_list(state: State<'_, AppState>) -> CmdResult<Vec<osrs_tools::journal::Note>> {
+    osrs_tools::journal::notes(&state.hub).map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub fn note_add(state: State<'_, AppState>, text: String) -> CmdResult<()> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(());
+    }
+    state
+        .hub
+        .store()
+        .add_note(
+            &text.chars().take(140).collect::<String>(),
+            true,
+            osrs_store::now(),
+        )
+        .map(|_| ())
+        .map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub fn note_approve(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    state.hub.store().approve_note(id).map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub fn note_remove(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    state.hub.store().remove_note(id).map_err(|e| message(&e))
+}
+
+#[tauri::command]
+pub async fn bosses_readiness(
+    state: State<'_, AppState>,
+    boss: Option<String>,
+    style: Option<String>,
+) -> CmdResult<Vec<osrs_tools::journal::BossView>> {
+    let setup = gear_setup(&state, false)?;
+    let style = style.as_deref().and_then(osrs_tools::gear::class_named);
+    osrs_tools::journal::readiness(&state.hub, &setup, boss.as_deref(), style)
+        .await
+        .map_err(|e| message(&e))
 }

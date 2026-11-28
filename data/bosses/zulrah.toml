@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/Zulrah/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Zulrah"
+wiki = "https://oldschool.runescape.wiki/w/Zulrah/Strategies"
+monster = "Zulrah"
+kill_count = "Zulrah"
+members = true
+styles = ["ranged", "magic"]
+requires = [
+  { quest = "Regicide", why = "to reach Zul-Andra" }
+]
+recommended = [
+  { skill = "Magic", level = 75, style = "magic" },
+  { skill = "Ranged", level = 80, style = "ranged" },
+  { skill = "Defence", level = 70 },
+  { skill = "Hitpoints", level = 80 },
+  { skill = "Prayer", level = 45 }
+]
+notes = ["Usually done with both ranged and magic gear, switching by Zulrah's form."]

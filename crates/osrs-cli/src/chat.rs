@@ -205,6 +205,32 @@ pub async fn chat(
                     );
                 }
                 history.push(&turn);
+                // Notes the model asked to remember: ask before keeping them.
+                for note in osrs_tools::journal::notes(hub)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|n| !n.approved)
+                {
+                    if one_shot || !std::io::stdin().is_terminal() {
+                        println!(
+                            "{}  (Asked to remember \"{}\": approve it in Settings.){}",
+                            st.dim, note.text, st.reset
+                        );
+                        continue;
+                    }
+                    print!(
+                        "{}  Remember \"{}\"? [y/N] {}",
+                        st.gold, note.text, st.reset
+                    );
+                    std::io::stdout().flush()?;
+                    let mut answer = String::new();
+                    stdin.lock().read_line(&mut answer)?;
+                    if matches!(answer.trim().to_lowercase().as_str(), "y" | "yes") {
+                        hub.store().approve_note(note.id)?;
+                    } else {
+                        hub.store().remove_note(note.id)?;
+                    }
+                }
             }
             Err(e) => println!("\nThe model server had a problem: {e}"),
         }

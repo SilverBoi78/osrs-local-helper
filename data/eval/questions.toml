@@ -199,12 +199,12 @@ tool = "get_player"
 
 [[case]]
 ask = "Can I do Vorkath?"
-tool = "check_requirements"
+tool = ["check_requirements", "boss_readiness"]
 args = { method = "vorkath" }
 
 [[case]]
 ask = "What do I need to start killing Zulrah for money?"
-tool = "check_requirements"
+tool = ["check_requirements", "boss_readiness"]
 args = { method = "zulrah" }
 
 [[case]]
@@ -214,7 +214,7 @@ args = { method = "blood runes" }
 
 [[case]]
 ask = "Do I meet the requirements for Barrows?"
-tool = "check_requirements"
+tool = ["check_requirements", "boss_readiness"]
 args = { method = "barrows" }
 
 [[case]]
@@ -324,6 +324,39 @@ args = { monster = "zulrah", budget = 5000000 }
 ask = "I want to do Scurrius with magic. What gear should I buy with 2m?"
 tool = "gear_upgrades"
 args = { monster = "scurrius", budget = 2000000, style = "magic" }
+
+# --- Bosses, goals and memory --------------------------------------------------
+
+[[case]]
+ask = "Am I ready for Vorkath?"
+tool = "boss_readiness"
+args = { boss = "vorkath" }
+
+[[case]]
+ask = "What do I still need before I try General Graardor?"
+tool = "boss_readiness"
+args = { boss = "graardor" }
+
+[[case]]
+ask = "Could I do Zulrah with magic yet?"
+tool = "boss_readiness"
+args = { boss = "zulrah", style = "magic" }
+
+[[case]]
+ask = "How am I doing on my goals?"
+tool = "progress"
+
+[[case]]
+ask = "How much XP did I gain this week?"
+tool = "progress"
+
+[[case]]
+ask = "I really hate training Agility, keep that in mind for the future."
+tool = "remember"
+
+[[case]]
+ask = "Just so you know, I play on mobile."
+tool = "remember"
 
 # --- Wiki -------------------------------------------------------------------
 

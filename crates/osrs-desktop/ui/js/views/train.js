@@ -19,7 +19,9 @@ const TRAIN_LOSS = [
 const TRAIN_SHOW = 12;
 
 export function trainPanel(ctx, page) {
-  ctx.train ??= { skill: "", goal: "profit", loss: 0, open: null, showAll: false };
+  // Start on a skill goal's skill when it's one recipes train.
+  const goalSkill = (ctx.goals ?? []).map((g) => g.goal.kind === "level" && g.done !== true && g.goal.skill).find((s) => s && TRAIN_SKILLS.includes(s));
+  ctx.train ??= { skill: goalSkill ?? "", goal: "profit", loss: 0, open: null, showAll: false };
   const state = ctx.train;
   const body = h("div");
   const updated = h("span");

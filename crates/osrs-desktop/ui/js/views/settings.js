@@ -9,7 +9,7 @@ export function settings(ctx) {
     "div",
     { class: "page" },
     h("div", { class: "page-head" }, h("h1", {}, "Settings")),
-    h("div", { class: "settings-grid" }, account(ctx), model(ctx), storage(ctx), about(ctx)),
+    h("div", { class: "settings-grid" }, account(ctx), model(ctx), memory(), storage(ctx), about(ctx)),
   );
   return page;
 }
@@ -181,6 +181,43 @@ function storage(ctx) {
       h("p", { class: "hint" }, "Clearing the cache keeps your stat history."),
       clear,
     ),
+  );
+}
+
+/** Notes the chat keeps about how you play, which you approve. */
+function memory() {
+  const list = h("div", { class: "note-list" });
+  const input = h("input", { class: "input", placeholder: "e.g. I play on mobile", maxlength: 140 });
+  const add = h("button", { class: "btn" }, "Add");
+  const load = async () => {
+    const notes = await api.notesList().catch(() => []);
+    list.replaceChildren(
+      ...(notes.length
+        ? notes.map((n) =>
+            h(
+              "div",
+              { class: "note-row" },
+              h("span", { class: "grow" }, n.text, n.approved ? "" : h("span", { class: "badge warn" }, "waiting")),
+              !n.approved && h("button", { class: "btn ghost", onclick: async () => (await api.noteApprove(n.id), load()) }, "Approve"),
+              h("button", { class: "btn ghost icon", title: "Forget", onclick: async () => (await api.noteRemove(n.id), load()) }, icon(icons.cross)),
+            ),
+          )
+        : [h("p", { class: "hint" }, "Nothing yet. The chat asks before it remembers anything.")]),
+    );
+  };
+  add.addEventListener("click", async () => {
+    await api.noteAdd(input.value);
+    input.value = "";
+    load();
+  });
+  load();
+  return h(
+    "div",
+    { class: "card" },
+    h("h2", {}, "Memory"),
+    h("p", { class: "lead" }, "Short notes the chat uses, like how you like to play. Stored only on this computer."),
+    list,
+    h("div", { class: "row", style: { marginTop: "12px" } }, h("div", { class: "grow" }, input), add),
   );
 }
 

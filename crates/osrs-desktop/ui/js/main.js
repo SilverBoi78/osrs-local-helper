@@ -7,6 +7,7 @@ import { money } from "./views/money.js";
 import { chat } from "./views/chat.js";
 import { plan } from "./views/plan.js";
 import { gear } from "./views/gear.js";
+import { goals } from "./views/goals.js";
 import { prices } from "./views/prices.js";
 import { settings } from "./views/settings.js";
 
@@ -18,6 +19,7 @@ const routes = {
   money: { label: "Money", icon: icons.trend, view: money },
   plan: { label: "Plan", icon: icons.flag, view: plan },
   gear: { label: "Gear", icon: icons.shield, view: gear },
+  goals: { label: "Goals", icon: icons.target, view: goals },
   prices: { label: "Prices", icon: icons.coins, view: prices },
   settings: { label: "Settings", icon: icons.sliders, view: settings },
 };
@@ -36,6 +38,7 @@ const ctx = {
   train: null,
   plan: null,
   gear: null,
+  goals: [],
   navigate,
   updateSidebar,
   rescanModels,
@@ -53,6 +56,12 @@ async function start() {
     return;
   }
   buildShell();
+  // Goals steer the defaults on Plan, Gear and Train and earn.
+  try {
+    ctx.goals = await api.goalsList();
+  } catch {
+    ctx.goals = [];
+  }
   navigate("overview");
   rescanModels();
 }

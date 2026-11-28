@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/Giant_Mole/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Giant Mole"
+wiki = "https://oldschool.runescape.wiki/w/Giant_Mole/Strategies"
+monster = "Giant Mole"
+kill_count = "Giant Mole"
+members = true
+styles = ["melee", "ranged", "magic"]
+requires = []
+recommended = [
+  { skill = "Attack", level = 60, style = "melee" },
+  { skill = "Strength", level = 60, style = "melee" },
+  { skill = "Defence", level = 60 },
+  { skill = "Hitpoints", level = 60 },
+  { skill = "Ranged", level = 60, style = "ranged" },
+  { skill = "Magic", level = 60, style = "magic" },
+  { skill = "Prayer", level = 43 }
+]
+notes = ["A Falador shield helps you find it when it burrows."]

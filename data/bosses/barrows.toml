@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/Barrows/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Barrows"
+wiki = "https://oldschool.runescape.wiki/w/Barrows/Strategies"
+monster = "Dharok the Wretched"
+kill_count = "Barrows Chests"
+members = true
+styles = ["melee", "magic", "ranged"]
+requires = [
+  { quest = "Priest in Peril", why = "to enter Morytania" }
+]
+recommended = [
+  { skill = "Attack", level = 50, style = "melee" },
+  { skill = "Strength", level = 50, style = "melee" },
+  { skill = "Defence", level = 50 },
+  { skill = "Ranged", level = 50, style = "ranged" },
+  { skill = "Magic", level = 50, style = "magic" }
+]
+notes = ["Six brothers: magic works on most of them; bring a melee or ranged switch for Ahrim."]

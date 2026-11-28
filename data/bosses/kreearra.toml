@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/Kree%27arra/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Kree'arra"
+wiki = "https://oldschool.runescape.wiki/w/Kree%27arra/Strategies"
+monster = "Kree'arra"
+kill_count = "Kree'Arra"
+members = true
+styles = ["ranged"]
+requires = [
+  { skill = "Ranged", level = 70, why = "to enter its room" },
+  { note = "40 Armadyl kill count in the God Wars Dungeon" }
+]
+recommended = [
+  { skill = "Ranged", level = 80, style = "ranged" },
+  { skill = "Defence", level = 80 },
+  { skill = "Hitpoints", level = 80 },
+  { skill = "Prayer", level = 44 }
+]
+notes = ["Only ranged and magic can reach it."]

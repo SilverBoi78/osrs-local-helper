@@ -29,6 +29,8 @@ pub struct MoneyView {
     pub wiki_methods: usize,
     /// When the wiki guides were downloaded, if they have been.
     pub wiki_fetched_at: Option<i64>,
+    /// Method id -> the goal skill it trains, for marking them.
+    pub goal_methods: std::collections::BTreeMap<String, String>,
 }
 
 /// Everything needed to evaluate money methods for one account.
@@ -123,5 +125,6 @@ pub async fn money_report(
         curated_methods: data.curated_methods,
         wiki_methods: data.wiki_methods,
         wiki_fetched_at: data.wiki_fetched_at,
+        goal_methods: Default::default(),
     })
 }

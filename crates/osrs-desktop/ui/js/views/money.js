@@ -213,6 +213,7 @@ export function money(ctx) {
             e.method.name,
             e.status === "available" && moveBadge(moves.get(keyOf(e))),
             e.method.source === "wiki" && h("span", { class: "badge neutral", title: "Imported from the wiki; requirements read automatically" }, "wiki"),
+            lastView?.goalMethods?.[e.method.id] && h("span", { class: "badge warn", title: "Trains a skill in your goals" }, `Goal: ${lastView.goalMethods[e.method.id]}`),
             e.warnings.length > 0 && h("span", { class: "warn-dot", title: e.warnings.join("\n") }, icon(icons.alert)),
           ),
           h("span", { class: "hint money-why" }, `${subtitle(e)} · ${capFirst(e.method.intensity)} effort`),

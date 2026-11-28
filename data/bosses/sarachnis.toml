@@ -1,0 +1,18 @@
+# Checked against https://oldschool.runescape.wiki/w/Sarachnis/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Sarachnis"
+wiki = "https://oldschool.runescape.wiki/w/Sarachnis/Strategies"
+monster = "Sarachnis"
+kill_count = "Sarachnis"
+members = true
+styles = ["melee"]
+requires = []
+recommended = [
+  { skill = "Hitpoints", level = 65 },
+  { skill = "Strength", level = 65, style = "melee" },
+  { skill = "Attack", level = 65, style = "melee" },
+  { skill = "Defence", level = 65 },
+  { skill = "Magic", level = 60 },
+  { skill = "Prayer", level = 43 }
+]
+notes = ["Weak to crush."]

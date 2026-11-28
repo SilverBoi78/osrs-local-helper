@@ -182,6 +182,34 @@ export async function mock(cmd, args = {}) {
     }
     case "training_plan":
       return samplePlan(args);
+    case "goals_list":
+      return [
+        { id: 1, goal: { kind: "level", skill: "Fishing", level: 80 }, label: "80 Fishing", done: false, fraction: 0.62, detail: "Level 76 · 712,330 XP to go" },
+        { id: 2, goal: { kind: "boss", boss: "TzTok-Jad" }, label: "Fire cape (TzTok-Jad)", done: false, fraction: null, detail: "No kills on the hiscores yet" },
+        { id: 3, goal: { kind: "quest", quest: "Recipe for Disaster" }, label: "Barrows gloves (Recipe for Disaster)", done: null, fraction: null, detail: "Turn on WikiSync so the app can see your quests" },
+      ];
+    case "goal_add":
+    case "goal_remove":
+    case "note_add":
+    case "note_approve":
+    case "note_remove":
+      return null;
+    case "progress":
+      return { days: 7, since: now() - 6 * 86400, snapshots: 14, gains: { total: 1240000, skills: [["Fishing", 420000], ["Slayer", 310000], ["Ranged", 280000], ["Hitpoints", 120000]], levels: [["Fishing", 2], ["Slayer", 1]] } };
+    case "notes_list":
+      return [{ id: 1, text: "Doesn't like Agility", approved: true }, { id: 2, text: "Plays on mobile", approved: false }];
+    case "bosses_readiness": {
+      const b = (id, name, verdict, gaps, missing = [], unconfirmed = []) => ({
+        readiness: { boss: { id, name, wiki: "https://oldschool.runescape.wiki/", monster: name, notes: ["Needs antifire and anti-venom."] }, style: "ranged", verdict, missing, unconfirmed, checkYourself: [], levelGaps: gaps, levelsShort: 0, kills: null },
+        dps: null,
+      });
+      return [
+        b("scurrius", "Scurrius", "ready", []),
+        b("vorkath", "Vorkath", "not-yet", [{ skill: "Ranged", have: 75, recommended: 85 }, { skill: "Prayer", have: 52, recommended: 70 }], ["Dragon Slayer II (finish Dragon Slayer II)"]),
+        b("king-black-dragon", "King Black Dragon", "almost", [{ skill: "Ranged", have: 75, recommended: 80 }]),
+        b("zulrah", "Zulrah", "almost", [], [], ["Regicide (turn on WikiSync to check quests)"]),
+      ];
+    }
     case "account_check":
       return { accountType: "normal", accountLabel: "Normal account", likelyMember: true, members: true, wikisyncSyncedAt: null };
     case "training_report":
@@ -219,7 +247,7 @@ async function mockChat({ text, onEvent }) {
     sent += word;
     onEvent?.({ kind: "text", text: word });
   }
-  return { answer: sent, tools: [], ungrounded: [], failure: null, model: "google/gemma-4-e4b", slash: false };
+  return { answer: sent, tools: [], ungrounded: [], failure: null, model: "google/gemma-4-e4b", slash: false, pendingNotes: /agility/i.test(text) ? [{ id: 9, text: "Doesn't like Agility", approved: false }] : [] };
 }
 
 function sampleTraining({ skill, goal }) {

@@ -239,3 +239,80 @@ fn mid_level_main_training() {
     out.push_str(&training(&account, Some("Fletching"), Goal::Profit, 0.0));
     insta::assert_snapshot!("mid_main_training", out);
 }
+
+// ---- Boss readiness ----
+
+fn readiness_report(account: &Account, kills: &dyn Fn(&str) -> Option<u64>) -> String {
+    use osrs_engine::bosses::{bosses, readiness};
+    let mut out = String::new();
+    for b in bosses().unwrap() {
+        let r = readiness(&b, account, kills(&b.kill_count), None);
+        let gaps: Vec<String> = r
+            .level_gaps
+            .iter()
+            .map(|g| match g.have {
+                Some(h) => format!("+{} {}", g.recommended - h, g.skill),
+                None => format!("{} unknown", g.skill),
+            })
+            .collect();
+        out.push_str(&format!(
+            "{:<20} {:<8} {:<7} kc {:<5} missing [{}] unconfirmed [{}] gaps [{}]\n",
+            b.name,
+            format!("{:?}", r.verdict),
+            r.style
+                .map(|s| format!("{s:?}"))
+                .unwrap_or_else(|| "-".into()),
+            r.kills.map(|k| k.to_string()).unwrap_or_else(|| "-".into()),
+            r.missing.join("; "),
+            r.unconfirmed.join("; "),
+            gaps.join(", ")
+        ));
+    }
+    out
+}
+
+#[test]
+fn boss_readiness_for_each_fixture_account() {
+    let kc = |p: &osrs_data::Player| {
+        let p = p.clone();
+        move |name: &str| {
+            p.activities
+                .iter()
+                .find(|a| a.name == name)
+                .and_then(|a| a.score)
+        }
+    };
+    let maxed = player("../osrs-data/tests/fixtures/hiscores_lynx_titan.json");
+    let mid = player("tests/fixtures/hiscores_mid_main.json");
+    let fresh = player("../osrs-data/tests/fixtures/hiscores_fresh.json");
+    let mut out = String::new();
+    out.push_str("== maxed, WikiSync\n");
+    out.push_str(&readiness_report(
+        &Account::new(
+            &maxed,
+            Some(&sync("tests/fixtures/wikisync_maxed.json")),
+            true,
+        ),
+        &kc(&maxed),
+    ));
+    out.push_str("== mid-level main, WikiSync\n");
+    out.push_str(&readiness_report(
+        &Account::new(
+            &mid,
+            Some(&sync("../osrs-data/tests/fixtures/wikisync_mid_main.json")),
+            true,
+        ),
+        &kc(&mid),
+    ));
+    out.push_str("== mid-level main, no WikiSync\n");
+    out.push_str(&readiness_report(
+        &Account::new(&mid, None, true),
+        &kc(&mid),
+    ));
+    out.push_str("== fresh free-to-play\n");
+    out.push_str(&readiness_report(
+        &Account::new(&fresh, None, false),
+        &kc(&fresh),
+    ));
+    insta::assert_snapshot!("boss_readiness", out);
+}

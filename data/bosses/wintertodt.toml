@@ -1,0 +1,12 @@
+# Checked against https://oldschool.runescape.wiki/w/Wintertodt on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Wintertodt"
+wiki = "https://oldschool.runescape.wiki/w/Wintertodt"
+kill_count = "Wintertodt"
+members = true
+styles = []
+requires = [
+  { skill = "Firemaking", level = 50 }
+]
+recommended = []
+notes = ["A skilling boss: Firemaking XP and supply crates. Bring food and warm clothing."]

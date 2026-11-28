@@ -15,6 +15,7 @@ const PRICE_REFRESH: Duration = Duration::from_secs(5 * 60);
 /// Keep prices fresh in the background and tell the open screen, so lists
 /// re-rank themselves and the chat always answers with current numbers.
 async fn refresh_prices(app: tauri::AppHandle) {
+    let mut tick: u32 = 0;
     loop {
         let state = app.state::<state::AppState>();
         let latest = state.hub.latest(osrs_store::Refresh::Force).await;
@@ -25,6 +26,15 @@ async fn refresh_prices(app: tauri::AppHandle) {
             }
             (Err(err), _) | (_, Err(err)) => {
                 tracing::warn!(error = %err, "background price refresh failed; will retry");
+            }
+        }
+        // Stats every half hour too, so progress history builds up while
+        // the app is open (each fresh fetch saves a snapshot).
+        tick += 1;
+        if tick.is_multiple_of(6) {
+            let name = state.config().player.name.clone();
+            if let Some(name) = name {
+                let _ = state.hub.player(&name, osrs_store::Refresh::Force).await;
             }
         }
         tokio::time::sleep(PRICE_REFRESH).await;
@@ -83,6 +93,15 @@ fn main() {
             commands::gear_upgrades,
             commands::gear_best_setup,
             commands::set_level,
+            commands::goals_list,
+            commands::goal_add,
+            commands::goal_remove,
+            commands::progress,
+            commands::notes_list,
+            commands::note_add,
+            commands::note_approve,
+            commands::note_remove,
+            commands::bosses_readiness,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSRS Local Helper");

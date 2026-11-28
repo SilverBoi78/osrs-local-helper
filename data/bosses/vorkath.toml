@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/Vorkath/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Vorkath"
+wiki = "https://oldschool.runescape.wiki/w/Vorkath/Strategies"
+monster = "Vorkath"
+kill_count = "Vorkath"
+members = true
+styles = ["ranged", "melee"]
+requires = [
+  { quest = "Dragon Slayer II", why = "to reach Ungael" }
+]
+recommended = [
+  { skill = "Ranged", level = 85, style = "ranged" },
+  { skill = "Attack", level = 80, style = "melee" },
+  { skill = "Strength", level = 85, style = "melee" },
+  { skill = "Defence", level = 75 },
+  { skill = "Prayer", level = 70 }
+]
+notes = ["Needs antifire and anti-venom; undead and a dragon, so salve amulets and dragonbane weapons work."]

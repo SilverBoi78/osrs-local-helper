@@ -97,6 +97,9 @@ impl Toolbox for Assistant<'_> {
             "training_plan" => self.training_plan(&args).await,
             "dps" => self.dps(&args).await,
             "gear_upgrades" => self.gear_upgrades(&args).await,
+            "boss_readiness" => self.boss_readiness(&args).await,
+            "progress" => self.progress(&args).await,
+            "remember" => self.remember(&args).await,
             other => Err(format!("unknown tool {other}")),
         }
     }
@@ -234,6 +237,44 @@ pub fn specs() -> Vec<ToolSpec> {
                     "on_slayer_task": {"type": "boolean"}
                 },
                 "required": ["monster", "budget"]
+            }),
+        ),
+        ToolSpec::new(
+            "boss_readiness",
+            "Is the user ready for a boss? Requirements met or missing, recommended levels they're short of, \
+             their kill count, and how fast they'd kill it with their saved gear. Use it for \"am I ready \
+             for Vorkath\" or \"what do I need for Zulrah\".",
+            json!({
+                "type": "object",
+                "properties": {
+                    "boss": {"type": "string", "description": "Boss name, e.g. \"Vorkath\", \"General Graardor\", \"Wintertodt\"."},
+                    "style": {"type": "string", "enum": ["melee", "ranged", "magic"], "description": "Only if the user names a style."}
+                },
+                "required": ["boss"]
+            }),
+        ),
+        ToolSpec::new(
+            "progress",
+            "The user's goals with their progress, and the XP they've gained recently (from saved hiscores \
+             snapshots). Use it for \"how am I doing on my goals\" or \"what did I gain this week\".",
+            json!({
+                "type": "object",
+                "properties": {
+                    "days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "How far back to count XP (default 7)."}
+                }
+            }),
+        ),
+        ToolSpec::new(
+            "remember",
+            "Ask to remember something lasting the user said about how they play (\"I hate Agility\", \"I play \
+             on mobile\", \"I don't want to do the Wilderness\"). The user approves it first. Don't use it for \
+             questions or one-off requests.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "note": {"type": "string", "description": "A short note in the third person, e.g. \"Doesn't like Agility\"."}
+                },
+                "required": ["note"]
             }),
         ),
         ToolSpec::new(
@@ -473,6 +514,9 @@ impl Assistant<'_> {
             &filter,
         );
         let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(5) as usize;
+        let goal_skills =
+            crate::journal::goal_skills(self.hub, name, self.members, &self.entered_levels).await;
+        let goal_of = |e: &Evaluation| trains_goal(&e.method, &goal_skills);
 
         let available: Vec<Value> = report
             .available
@@ -481,6 +525,9 @@ impl Assistant<'_> {
             .map(|e| {
                 let mut m = method_json(e);
                 m.insert("why".into(), e.why.clone().into());
+                if let Some(skill) = goal_of(e) {
+                    m.insert("trains_your_goal_skill".into(), skill.into());
+                }
                 Value::Object(m)
             })
             .collect();
@@ -1194,6 +1241,169 @@ impl Assistant<'_> {
         })
     }
 
+    fn setup(&self, on_task: bool) -> Result<crate::gear::Setup, String> {
+        Ok(crate::gear::Setup {
+            player: self.own_name()?.to_string(),
+            members: self.members,
+            gear: self.gear.clone(),
+            combat: self.combat.clone(),
+            on_slayer_task: on_task,
+            entered_levels: self.entered_levels.clone(),
+        })
+    }
+
+    async fn boss_readiness(&self, args: &Value) -> Result<ToolOutput, String> {
+        use osrs_engine::bosses::Verdict;
+        let boss = str_arg(args, "boss").ok_or("missing boss")?;
+        let style = str_arg(args, "style").and_then(crate::gear::class_named);
+        let setup = self.setup(false)?;
+        let views = crate::journal::readiness(self.hub, &setup, Some(boss), style)
+            .await
+            .map_err(|e| e.to_string())?;
+        let v = views.into_iter().next().ok_or("no boss")?;
+        let r = &v.readiness;
+        let verdict = match r.verdict {
+            Verdict::Ready => "ready",
+            Verdict::Almost => "almost ready",
+            Verdict::NotYet => "not ready yet",
+        };
+        let gaps: Vec<String> = r
+            .level_gaps
+            .iter()
+            .map(|g| match g.have {
+                Some(h) => format!(
+                    "{} {} more (you have {h}, {} recommended)",
+                    g.recommended - h,
+                    g.skill,
+                    g.recommended
+                ),
+                None => format!("{}: level unknown ({} recommended)", g.skill, g.recommended),
+            })
+            .collect();
+        let mut out = Map::new();
+        out.insert("boss".into(), r.boss.name.clone().into());
+        out.insert("verdict".into(), verdict.into());
+        if let Some(s) = r.style {
+            out.insert(
+                "judged_for_style".into(),
+                format!("{s:?}").to_lowercase().into(),
+            );
+        }
+        if !r.missing.is_empty() {
+            out.insert("missing_requirements".into(), json!(r.missing));
+        }
+        if !r.unconfirmed.is_empty() {
+            out.insert("cannot_confirm".into(), json!(r.unconfirmed));
+        }
+        if !gaps.is_empty() {
+            out.insert("recommended_levels_short".into(), json!(gaps));
+        }
+        if !r.check_yourself.is_empty() {
+            out.insert("check_yourself".into(), json!(r.check_yourself));
+        }
+        out.insert(
+            "kill_count".into(),
+            r.kills
+                .map(Value::from)
+                .unwrap_or("none on the hiscores".into()),
+        );
+        if let Some(d) = &v.dps {
+            out.insert(
+                "with_saved_gear".into(),
+                json!({"dps": (d.dps * 100.0).round() / 100.0, "seconds_to_kill": d.seconds_to_kill.round() as i64, "style": d.style.name}),
+            );
+        } else if self.gear.is_empty() {
+            out.insert(
+                "with_saved_gear".into(),
+                "no gear saved (the Gear screen)".into(),
+            );
+        }
+        out.insert("notes".into(), json!(r.boss.notes));
+        out.insert("wiki".into(), r.boss.wiki.clone().into());
+        Ok(ToolOutput {
+            summary: format!("{} · {verdict}", r.boss.name),
+            content: Value::Object(out),
+        })
+    }
+
+    async fn progress(&self, args: &Value) -> Result<ToolOutput, String> {
+        let name = self.own_name()?;
+        let days = args.get("days").and_then(Value::as_u64).unwrap_or(7) as u32;
+        let goals =
+            crate::journal::goal_progress(self.hub, name, self.members, &self.entered_levels)
+                .await
+                .map_err(|e| store_message(&e, name))?;
+        let history = crate::journal::progress(self.hub, name, days).map_err(|e| e.to_string())?;
+        let goal_list: Vec<Value> = goals
+            .iter()
+            .map(|g| {
+                json!({
+                    "goal": g.progress.label,
+                    "done": g.progress.done,
+                    "percent": g.progress.fraction.map(|f| (f * 100.0).round() as i64),
+                    "detail": g.progress.detail,
+                })
+            })
+            .collect();
+        let mut out = Map::new();
+        out.insert(
+            "goals".into(),
+            if goal_list.is_empty() {
+                "none set (the Goals screen)".into()
+            } else {
+                Value::Array(goal_list)
+            },
+        );
+        match &history.gains {
+            Some(g) => {
+                out.insert(
+                    format!("xp_gained_last_{days}_days"),
+                    json!({
+                        "total": g.total,
+                        "by_skill": g.skills.iter().take(6).map(|(s, x)| json!({"skill": s, "xp": x})).collect::<Vec<_>>(),
+                        "levels_gained": g.levels.iter().map(|(s, l)| json!({"skill": s, "levels": l})).collect::<Vec<_>>(),
+                    }),
+                );
+            }
+            None => {
+                out.insert(
+                    "xp_history".into(),
+                    "not enough saved snapshots yet: the app saves one each time it fetches fresh stats".into(),
+                );
+            }
+        }
+        let summary = match &history.gains {
+            Some(g) => format!(
+                "{} goals · +{} XP in {days} days",
+                goals.len(),
+                gp(g.total as i64)
+            ),
+            None => format!("{} goals", goals.len()),
+        };
+        Ok(ToolOutput {
+            content: Value::Object(out),
+            summary,
+        })
+    }
+
+    async fn remember(&self, args: &Value) -> Result<ToolOutput, String> {
+        let note = str_arg(args, "note").ok_or("missing note")?;
+        let note: String = note.chars().take(140).collect();
+        let id = self
+            .hub
+            .store()
+            .add_note(&note, false, now())
+            .map_err(|e| e.to_string())?;
+        Ok(ToolOutput {
+            content: json!({
+                "saved": "waiting for the user to approve it",
+                "note": note,
+                "note_id": id,
+            }),
+            summary: format!("Remember: {note}?"),
+        })
+    }
+
     async fn wiki_search(&self, args: &Value) -> Result<ToolOutput, String> {
         let query = str_arg(args, "query").ok_or("missing query")?;
         let found = self
@@ -1335,6 +1545,28 @@ fn training_json(o: &osrs_engine::training::TrainingOption, locked: bool) -> Val
     Value::Object(m)
 }
 
+/// The goal skill a money method trains, judged by the skills it requires
+/// (crafting blood runes needs Runecraft, so it trains Runecraft).
+pub fn trains_goal(method: &money::Method, goal_skills: &[String]) -> Option<String> {
+    let mut skills = Vec::new();
+    for r in &method.requires {
+        skill_names(r, &mut skills);
+    }
+    let combat = [
+        "attack",
+        "strength",
+        "defence",
+        "hitpoints",
+        "ranged",
+        "magic",
+        "prayer",
+    ];
+    skills
+        .into_iter()
+        .filter(|s| !(method.category == "Combat" && combat.contains(&s.to_lowercase().as_str())))
+        .find(|s| goal_skills.iter().any(|g| g.eq_ignore_ascii_case(s)))
+}
+
 fn skill_names(req: &money::Requirement, out: &mut Vec<String>) {
     match req {
         money::Requirement::Skill { skill, .. } => {
@@ -1435,12 +1667,40 @@ pub async fn player_summary(hub: &Hub, player: Option<&str>, members: bool) -> S
     } else {
         "Quest progress is unknown (no WikiSync), so quest requirements show as unknown."
     };
-    format!(
+    let mut text = format!(
         "The player is {} ({membership}, normal account). Combat level {}{total}. Highest skills: {}. {quests}",
         fresh.value.name,
         account.combat.value,
         top.join(", ")
-    )
+    );
+    if let Ok(goals) = crate::journal::goals(hub)
+        && !goals.is_empty()
+    {
+        let all = osrs_engine::bosses::bosses().unwrap_or_default();
+        let list: Vec<String> = goals
+            .iter()
+            .map(|(_, g)| {
+                let p = osrs_engine::goals::progress(g, &fresh.value, &account, &all);
+                if p.detail.is_empty() {
+                    p.label
+                } else {
+                    format!("{} ({})", p.label, p.detail)
+                }
+            })
+            .collect();
+        text.push_str(&format!(
+            " Their goals: {}. When it fits the question, prefer suggestions that move toward these goals and say so.",
+            list.join("; ")
+        ));
+    }
+    let notes = crate::journal::approved_notes(hub);
+    if !notes.is_empty() {
+        text.push_str(&format!(
+            " Things they told you about how they play: {}.",
+            notes.join("; ")
+        ));
+    }
+    text
 }
 
 /// The system prompt: who the assistant is and the grounding rules.
@@ -1459,6 +1719,8 @@ pub fn system_prompt(summary: &str) -> String {
          - If a follow-up needs data you don't have above, call a tool instead of guessing.\n\
          - For a named money-making method, use check_requirements, not wiki_search: it has this account's numbers.\n\
          - For reaching a level (\"how do I get 99 fishing\"), use training_plan and compare its three plans.\n\
+         - For bosses (\"am I ready for X\"), use boss_readiness. For goals and recent XP, use progress.\n\
+         - If the user tells you something lasting about how they like to play, offer to remember it with remember.\n\
          - For gear and damage, use dps (current gear, or with_items to compare) and gear_upgrades (best buys for a budget).\n\
          - When the user asks how to do a method or whether to go for it, give concrete steps from the tool result: what to buy and how many (mind the buy limit), the instant price versus a cheaper buy offer, the tools or facility needed, and what to sell for. Say that prices move, and to check the Prices screen before buying a lot.\n\
          - Think it through like an experienced player. For training while making money, use training_methods (leave skill out to search every skill rather than asking which one); if nothing fits, call it again allowing a small loss or with goal xp, and weigh the trade-offs (GP per hour vs XP per hour, market warnings, what it needs) before recommending.\n\

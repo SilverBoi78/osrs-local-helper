@@ -1,0 +1,22 @@
+# Checked against https://oldschool.runescape.wiki/w/General_Graardor/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "General Graardor"
+wiki = "https://oldschool.runescape.wiki/w/General_Graardor/Strategies"
+monster = "General Graardor"
+kill_count = "General Graardor"
+members = true
+styles = ["melee", "ranged"]
+requires = [
+  { skill = "Strength", level = 70, why = "to enter his room" },
+  { note = "40 Bandos kill count in the God Wars Dungeon" }
+]
+recommended = [
+  { skill = "Hitpoints", level = 80 },
+  { skill = "Attack", level = 80, style = "melee" },
+  { skill = "Strength", level = 80, style = "melee" },
+  { skill = "Defence", level = 70 },
+  { skill = "Ranged", level = 80, style = "ranged" },
+  { skill = "Magic", level = 70 },
+  { skill = "Prayer", level = 44 }
+]
+notes = ["Usually done in a team, or solo with a tank and ranged."]

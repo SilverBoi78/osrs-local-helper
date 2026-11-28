@@ -1,0 +1,22 @@
+# Checked against https://oldschool.runescape.wiki/w/K%27ril_Tsutsaroth/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "K'ril Tsutsaroth"
+wiki = "https://oldschool.runescape.wiki/w/K%27ril_Tsutsaroth/Strategies"
+monster = "K'ril Tsutsaroth"
+kill_count = "K'ril Tsutsaroth"
+members = true
+styles = ["melee", "ranged"]
+requires = [
+  { skill = "Hitpoints", level = 70, why = "to enter his room" },
+  { note = "40 Zamorak kill count in the God Wars Dungeon" }
+]
+recommended = [
+  { skill = "Hitpoints", level = 80 },
+  { skill = "Defence", level = 80 },
+  { skill = "Magic", level = 75 },
+  { skill = "Attack", level = 85, style = "melee" },
+  { skill = "Strength", level = 85, style = "melee" },
+  { skill = "Ranged", level = 85, style = "ranged" },
+  { skill = "Prayer", level = 70 }
+]
+notes = ["A demon: demonbane weapons work."]

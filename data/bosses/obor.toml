@@ -1,0 +1,13 @@
+# Checked against https://oldschool.runescape.wiki/w/Obor on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Obor"
+wiki = "https://oldschool.runescape.wiki/w/Obor"
+monster = "Obor"
+kill_count = "Obor"
+members = false
+styles = ["melee", "ranged", "magic"]
+requires = [
+  { note = "A giant key, dropped by hill giants, to enter" }
+]
+recommended = []
+notes = ["Free-to-play boss in the Edgeville Dungeon."]

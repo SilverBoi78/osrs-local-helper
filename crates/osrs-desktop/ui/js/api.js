@@ -32,6 +32,15 @@ export const api = {
   gearUpgrades: (monster, budget, onTask) => invoke("gear_upgrades", { monster, budget, onTask }),
   gearBestSetup: (monster, budget, onTask, style) => invoke("gear_best_setup", { monster, budget, onTask, style }),
   setLevel: (skill, level) => invoke("set_level", { skill, level }),
+  goalsList: () => invoke("goals_list"),
+  goalAdd: (goal) => invoke("goal_add", { goal }),
+  goalRemove: (id) => invoke("goal_remove", { id }),
+  progress: (days = 7) => invoke("progress", { days }),
+  notesList: () => invoke("notes_list"),
+  noteAdd: (text) => invoke("note_add", { text }),
+  noteApprove: (id) => invoke("note_approve", { id }),
+  noteRemove: (id) => invoke("note_remove", { id }),
+  bossesReadiness: (boss = null, style = null) => invoke("bosses_readiness", { boss, style }),
   trainingReport: (skill, goal, maxLossPerXp, force = false) =>
     invoke("training_report", { skill, goal, maxLossPerXp, force }),
   /** Download a model; `onProgress` gets {status, completed, total, done}. */

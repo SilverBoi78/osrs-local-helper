@@ -1,0 +1,12 @@
+# Checked against https://oldschool.runescape.wiki/w/Tempoross on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Tempoross"
+wiki = "https://oldschool.runescape.wiki/w/Tempoross"
+kill_count = "Tempoross"
+members = true
+styles = []
+requires = [
+  { skill = "Fishing", level = 35 }
+]
+recommended = []
+notes = ["A skilling boss: Fishing XP and reward permits."]

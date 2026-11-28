@@ -3,10 +3,12 @@
 //! Everything a recommendation says comes from here so the numbers are the
 //! same in the CLI, the desktop app and the chat.
 
+pub mod bosses;
 pub mod combat;
 pub mod dps;
 pub mod ge;
 pub mod gear;
+pub mod goals;
 pub mod money;
 pub mod planner;
 pub mod skills;

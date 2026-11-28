@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/King_Black_Dragon/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "King Black Dragon"
+wiki = "https://oldschool.runescape.wiki/w/King_Black_Dragon/Strategies"
+monster = "King Black Dragon"
+kill_count = "King Black Dragon"
+members = true
+styles = ["melee", "ranged"]
+requires = [
+  { note = "Dragonfire protection: an anti-dragon shield and antifire potions" }
+]
+recommended = [
+  { skill = "Attack", level = 80, style = "melee" },
+  { skill = "Strength", level = 80, style = "melee" },
+  { skill = "Ranged", level = 80, style = "ranged" },
+  { skill = "Hitpoints", level = 70 },
+  { skill = "Prayer", level = 43 }
+]
+notes = ["Reached through the lever in the Wilderness or the lair below it."]

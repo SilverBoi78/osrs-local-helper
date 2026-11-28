@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/Scurrius/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Scurrius"
+wiki = "https://oldschool.runescape.wiki/w/Scurrius/Strategies"
+monster = "Scurrius"
+kill_count = "Scurrius"
+members = false
+styles = ["melee", "ranged", "magic"]
+requires = []
+recommended = [
+  { skill = "Attack", level = 50, style = "melee" },
+  { skill = "Strength", level = 50, style = "melee" },
+  { skill = "Defence", level = 50 },
+  { skill = "Ranged", level = 50, style = "ranged" },
+  { skill = "Magic", level = 50, style = "magic" },
+  { skill = "Hitpoints", level = 50 },
+  { skill = "Prayer", level = 43 }
+]
+notes = ["The rat king under Varrock: a good first boss.", "Protection prayers (43 Prayer) make it much easier."]

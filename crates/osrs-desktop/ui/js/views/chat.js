@@ -171,7 +171,30 @@ export function chat(ctx) {
           )
         : null,
       m.slash ? h("p", { class: "msg-note faint" }, "Answered without the AI model.") : null,
+      ...(m.pendingNotes ?? []).map((n) => noteCard(m, n)),
+      m.noteResult ? h("p", { class: "msg-note faint" }, m.noteResult) : null,
     );
+  }
+
+  /** "Remember this?" with Save / No, for a note the model asked to keep. */
+  function noteCard(m, n) {
+    const done = (text) => {
+      m.pendingNotes = m.pendingNotes.filter((x) => x.id !== n.id);
+      m.noteResult = text;
+      redrawAll();
+    };
+    return h(
+      "div",
+      { class: "note-card" },
+      icon(icons.chat),
+      h("span", { class: "grow" }, "Remember: ", h("b", {}, n.text), "?"),
+      h("button", { class: "btn", onclick: async () => (await api.noteApprove(n.id), done("Saved to memory.")) }, "Save"),
+      h("button", { class: "btn ghost", onclick: async () => (await api.noteRemove(n.id), done("Not saved.")) }, "No"),
+    );
+  }
+
+  function redrawAll() {
+    log.replaceChildren(...state.messages.map(messageEl));
   }
 
   function toolChip(t) {
@@ -247,6 +270,7 @@ export function chat(ctx) {
       answer.text = reply.answer;
       answer.ungrounded = reply.ungrounded;
       answer.slash = reply.slash;
+      answer.pendingNotes = reply.pendingNotes ?? [];
     } catch (err) {
       answer.text = String(err);
       answer.error = true;

@@ -1,0 +1,18 @@
+# Checked against https://oldschool.runescape.wiki/w/Kalphite_Queen/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Kalphite Queen"
+wiki = "https://oldschool.runescape.wiki/w/Kalphite_Queen/Strategies"
+monster = "Kalphite Queen"
+kill_count = "Kalphite Queen"
+members = true
+styles = ["melee", "ranged"]
+requires = []
+recommended = [
+  { skill = "Hitpoints", level = 80 },
+  { skill = "Attack", level = 75, style = "melee" },
+  { skill = "Strength", level = 75, style = "melee" },
+  { skill = "Defence", level = 70 },
+  { skill = "Ranged", level = 75, style = "ranged" },
+  { skill = "Prayer", level = 70 }
+]
+notes = ["Two forms: the first is weak to stab, the second to magic."]

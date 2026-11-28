@@ -4,6 +4,7 @@
 mod ai;
 mod chat;
 mod gear;
+mod journal;
 mod money;
 mod plan;
 mod train;
@@ -114,6 +115,23 @@ enum Command {
         /// List single-item swaps by DPS per GP instead of a whole setup.
         #[arg(long)]
         swaps: bool,
+    },
+    /// Are you ready for a boss? Without a boss, lists them all.
+    Ready {
+        boss: Vec<String>,
+        /// Judge for melee, ranged or magic.
+        #[arg(long)]
+        style: Option<String>,
+    },
+    /// Your goals and their progress; `osrs goals add 99 woodcutting`, `osrs goals remove 2`.
+    Goals {
+        action: Option<String>,
+        rest: Vec<String>,
+    },
+    /// XP gained recently, from saved stat snapshots.
+    Progress {
+        #[arg(long, default_value_t = 7)]
+        days: u32,
     },
     /// Plan training from your current level to a target: fastest, cheapest
     /// and most AFK.
@@ -339,6 +357,14 @@ async fn main() -> Result<()> {
                 .await
             }
         }
+        Command::Ready { boss, style } => {
+            let boss = (!boss.is_empty()).then(|| boss.join(" "));
+            journal::ready(&config, &hub(&config)?, boss.as_deref(), style.as_deref()).await
+        }
+        Command::Goals { action, rest } => {
+            journal::goals(&config, &hub(&config)?, action.map(|a| (a, rest))).await
+        }
+        Command::Progress { days } => journal::progress(&config, &hub(&config)?, days),
         Command::Plan { skill, target } => {
             let name = config
                 .player

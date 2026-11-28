@@ -1,0 +1,19 @@
+# Checked against https://oldschool.runescape.wiki/w/Commander_Zilyana/Strategies on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Commander Zilyana"
+wiki = "https://oldschool.runescape.wiki/w/Commander_Zilyana/Strategies"
+monster = "Commander Zilyana"
+kill_count = "Commander Zilyana"
+members = true
+styles = ["ranged"]
+requires = [
+  { skill = "Agility", level = 70, why = "to enter her room" },
+  { note = "40 Saradomin kill count in the God Wars Dungeon" }
+]
+recommended = [
+  { skill = "Ranged", level = 80, style = "ranged" },
+  { skill = "Defence", level = 80 },
+  { skill = "Hitpoints", level = 70 },
+  { skill = "Prayer", level = 44 }
+]
+notes = ["Fast and hits hard; most players use ranged."]

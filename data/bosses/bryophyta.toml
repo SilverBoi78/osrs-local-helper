@@ -1,0 +1,13 @@
+# Checked against https://oldschool.runescape.wiki/w/Bryophyta on 2026-11-27.
+# Wiki content is CC BY-NC-SA 3.0; see README.md.
+name = "Bryophyta"
+wiki = "https://oldschool.runescape.wiki/w/Bryophyta"
+monster = "Bryophyta"
+kill_count = "Bryophyta"
+members = false
+styles = ["melee", "ranged", "magic"]
+requires = [
+  { note = "A mossy key, dropped by moss giants, to enter" }
+]
+recommended = []
+notes = ["Free-to-play boss in the Varrock Sewers."]

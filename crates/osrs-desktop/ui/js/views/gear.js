@@ -9,7 +9,9 @@ const SLOT_ORDER = ["head", "cape", "neck", "ammo", "weapon", "body", "shield", 
 const SLOT_LABEL = { head: "Head", cape: "Cape", neck: "Neck", ammo: "Ammo", weapon: "Weapon", body: "Body", shield: "Shield", legs: "Legs", hands: "Hands", feet: "Feet", ring: "Ring" };
 
 export function gear(ctx) {
-  ctx.gear ??= { monster: "Vorkath", onTask: false, budget: 10_000_000, editing: null, style: null };
+  // Start on the first boss goal, if there is one.
+  const bossGoal = (ctx.goals ?? []).find((g) => g.goal.kind === "boss" && g.done !== true);
+  ctx.gear ??= { monster: bossGoal?.goal.boss ?? "Vorkath", onTask: false, budget: 10_000_000, editing: null, style: null };
   const state = ctx.gear;
   const slotsCard = h("div", { class: "card gear-slots" }, h("div", { class: "skeleton", style: { height: "380px" } }));
   const dpsCard = h("div", { class: "card gear-dps" });

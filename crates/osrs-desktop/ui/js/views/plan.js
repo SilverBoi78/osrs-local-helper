@@ -18,7 +18,9 @@ const GOALS = [
 ];
 
 export function plan(ctx) {
-  ctx.plan ??= { skill: "Woodcutting", target: 99 };
+  // Start on the first skill goal, if there is one.
+  const levelGoal = (ctx.goals ?? []).find((g) => g.goal.kind === "level" && g.done !== true);
+  ctx.plan ??= levelGoal ? { skill: levelGoal.goal.skill, target: levelGoal.goal.level } : { skill: "Woodcutting", target: 99 };
   const state = ctx.plan;
   const body = h("div");
 

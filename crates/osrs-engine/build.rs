@@ -37,6 +37,7 @@ fn main() {
     let mut code = String::new();
     embed(&mut code, "CURATED", "money");
     embed(&mut code, "TRAINING", "training");
+    embed(&mut code, "BOSSES", "bosses");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("curated.rs");
     std::fs::write(out, code).unwrap();
 }
