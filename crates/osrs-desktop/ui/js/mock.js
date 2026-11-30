@@ -108,6 +108,14 @@ export async function mock(cmd, args = {}) {
     case "detect_models":
       await wait(500);
       return [{ kind: "ollama", label: "Ollama", baseUrl: "http://localhost:11434/v1", models: ["qwen3:8b", "llama3.1:8b"] }];
+    case "find_runners":
+      return [{ kind: "ollama", label: "Ollama", baseUrl: "http://localhost:11434/v1" }];
+    case "start_runner":
+      await wait(1500);
+      return null;
+    case "set_start_runner":
+      state.startRunner = args.on;
+      return null;
     case "set_model":
       state.endpoint = args.endpoint; state.model = args.model;
       return null;

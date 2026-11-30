@@ -76,7 +76,7 @@ osrs --help                 # everything else
 
 The app talks to a model **runner** on your computer: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), [llama.cpp](https://github.com/ggml-org/llama.cpp) or anything else OpenAI-compatible. The runner handles your GPU, so any GPU it supports works, and small models run without one.
 
-Open **Settings → Local AI model** and the app checks your hardware, suggests a model that fits and downloads it. **Gemma 4 E4B** is the current pick: it's small enough for most GPUs, fast, and made up no numbers in our tests. Model results are in [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval).
+Open **Settings → Local AI model** and the app checks your hardware, suggests a model that fits and downloads it. If Ollama or LM Studio is installed but not running, the app offers to start it, and can start it every time it opens (it stops it again when you close the app). **Gemma 4 E4B** is the current pick: it's small enough for most GPUs, fast, and made up no numbers in our tests. Model results are in [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval).
 
 ## Help us test
 

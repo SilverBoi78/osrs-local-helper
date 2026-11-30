@@ -11,6 +11,9 @@ pub struct AppState {
     /// The chat so far (questions and final answers only, to keep the
     /// context small for local models).
     pub chat: Mutex<osrs_llm::Conversation>,
+    /// Model runners this app started, to stop on exit. Async so two
+    /// start requests at once don't start one twice.
+    pub runners: tokio::sync::Mutex<Vec<osrs_llm::runner::Started>>,
 }
 
 impl AppState {
@@ -25,6 +28,7 @@ impl AppState {
             hub,
             http,
             chat: Mutex::default(),
+            runners: tokio::sync::Mutex::default(),
         })
     }
 

@@ -1,6 +1,7 @@
 // "Set up a local model" block, shared by the welcome screen and Settings.
 // The app picks a model that fits this computer and downloads it into
 // whichever runner is installed (Ollama, or LM Studio if that's what you use).
+// A runner that's installed but not running gets a Start button.
 
 import { api } from "../api.js";
 import { busy, h, icon, toast } from "../dom.js";
@@ -8,12 +9,47 @@ import { icons } from "../icons.js";
 
 const OLLAMA_DOWNLOAD = "https://ollama.com/download";
 
+/**
+ * The installed runner to offer to start, if any: the one the app is set up
+ * for when it's not running, or the first installed one when nothing runs.
+ */
+export function idleRunner(ctx) {
+  const servers = ctx.servers ?? [];
+  const runners = ctx.runners ?? [];
+  const up = (url) => servers.some((s) => s.baseUrl === url);
+  const endpoint = ctx.info.modelEndpoint;
+  const configured = runners.find((r) => r.baseUrl === endpoint);
+  if (configured) return up(configured.baseUrl) ? null : configured;
+  if (servers.length) return null;
+  return runners[0] ?? null;
+}
+
+/** "Start LM Studio" button; resolves once it answers. */
+export function startButton(ctx, runner, { primary = true, onStarted } = {}) {
+  const btn = h("button", { class: `btn ${primary ? "primary" : ""}`, type: "button" }, `Start ${runner.label}`);
+  btn.addEventListener("click", () =>
+    busy(btn, async () => {
+      try {
+        await ctx.startRunner(runner);
+        toast(`${runner.label} is running`);
+        onStarted?.();
+      } catch (err) {
+        toast(`Couldn't start ${runner.label}: ${err}`);
+      }
+    }),
+  );
+  return btn;
+}
+
 export function aiSetup(ctx, { onChange } = {}) {
   const root = h("div", { class: "ai-setup" }, h("div", { class: "skeleton", style: { height: "92px" } }));
   let rec = null;
   let showAll = false;
   let downloading = null; // { id, completed, total, status }
 
+  ctx.onServers = () => {
+    if (root.isConnected && !downloading) draw(ctx.servers ?? []);
+  };
   load();
   return root;
 
@@ -30,7 +66,58 @@ export function aiSetup(ctx, { onChange } = {}) {
     return servers.find((s) => s.baseUrl === ctx.info.modelEndpoint) ?? servers[0] ?? null;
   }
 
+  // "Start LM Studio when the app opens", for a runner we can start.
+  function autostartToggle(runner) {
+    const box = h("input", { type: "checkbox", checked: !!ctx.info.startRunner });
+    box.addEventListener("change", async () => {
+      await api.setStartRunner(box.checked);
+      ctx.info.startRunner = box.checked;
+    });
+    return h("label", { class: "check" }, box, ` Start ${runner.label} when the app opens`);
+  }
+
   function draw(servers) {
+    if (ctx.runnerStarting) {
+      root.replaceChildren(
+        h(
+          "div",
+          { class: "notice" },
+          icon(icons.cpu),
+          h(
+            "div",
+            { class: "grow" },
+            h("div", { class: "notice-title" }, `Starting ${ctx.runnerStarting}…`),
+            h("p", {}, "This can take a few seconds the first time."),
+          ),
+        ),
+      );
+      return;
+    }
+
+    const idle = idleRunner(ctx);
+    if (idle) {
+      root.replaceChildren(
+        h(
+          "div",
+          { class: "notice" },
+          icon(icons.cpu),
+          h(
+            "div",
+            { class: "grow" },
+            h("div", { class: "notice-title" }, `${idle.label} isn't running`),
+            h("p", {}, "It's installed. Start it and the app connects by itself."),
+          ),
+        ),
+        h(
+          "div",
+          { class: "row", style: { justifyContent: "space-between", alignItems: "center", marginTop: "12px" } },
+          autostartToggle(idle),
+          startButton(ctx, idle),
+        ),
+      );
+      return;
+    }
+
     const server = target(servers);
     if (!server) {
       const scan = h("button", { class: "btn", type: "button" }, icon(icons.refresh), "Scan again");
@@ -83,7 +170,14 @@ export function aiSetup(ctx, { onChange } = {}) {
         },
         showAll ? "Show only the recommended model" : "Other sizes",
       ),
+      startable(server),
     );
+  }
+
+  // The autostart toggle, when the connected server is a runner we can start.
+  function startable(server) {
+    const runner = ctx.runners?.find((r) => r.baseUrl === server.baseUrl);
+    return runner ? h("div", { style: { marginTop: "12px" } }, autostartToggle(runner)) : null;
   }
 
   function modelRow(m, server) {

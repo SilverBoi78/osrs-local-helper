@@ -56,6 +56,9 @@ pub struct ModelConfig {
     pub endpoint: Option<String>,
     /// Model name as the server lists it.
     pub model: Option<String>,
+    /// Start the runner for `endpoint` (Ollama or LM Studio) when the
+    /// desktop app opens, if it isn't running. The app stops it on exit.
+    pub start_runner: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

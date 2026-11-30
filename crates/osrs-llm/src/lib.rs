@@ -12,6 +12,7 @@ pub mod chat;
 pub mod download;
 pub mod grounding;
 pub mod hardware;
+pub mod runner;
 pub mod schema;
 
 pub use agent::{AgentConfig, AgentEvent, Conversation, ToolOutput, Toolbox, Turn, run_turn};

@@ -5,6 +5,7 @@ import { api } from "../api.js";
 import { h, icon } from "../dom.js";
 import { icons } from "../icons.js";
 import { markdown } from "../markdown.js";
+import { idleRunner, startButton } from "./ai-setup.js";
 
 const SUGGESTIONS = [
   "What's the best money for me right now?",
@@ -121,6 +122,7 @@ export function chat(ctx) {
   function emptyState() {
     const s = state.status;
     const noModel = s && !s.ready;
+    const idle = noModel ? idleRunner(ctx) : null;
     return h(
       "div",
       { class: "chat-empty" },
@@ -136,8 +138,10 @@ export function chat(ctx) {
             "div",
             { class: "banner" },
             icon(icons.alert),
-            h("div", { class: "grow" }, s.problem),
-            h("button", { class: "btn", onclick: () => ctx.navigate("settings") }, "Set up a model"),
+            h("div", { class: "grow" }, idle ? `${idle.label} is installed but not running.` : s.problem),
+            idle
+              ? startButton(ctx, idle, { primary: false, onStarted: refreshStatus })
+              : h("button", { class: "btn", onclick: () => ctx.navigate("settings") }, "Set up a model"),
           )
         : null,
       h(

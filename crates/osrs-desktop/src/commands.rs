@@ -50,6 +50,7 @@ pub struct AppInfo {
     members: bool,
     model_endpoint: Option<String>,
     model: Option<String>,
+    start_runner: bool,
     config_path: String,
     data_dir: String,
 }
@@ -63,6 +64,7 @@ pub fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
         members: config.player.is_member(),
         model_endpoint: config.model.endpoint.clone(),
         model: config.model.model.clone(),
+        start_runner: config.model.start_runner,
         config_path: state.config_path.display().to_string(),
         data_dir: config
             .data_dir()
@@ -304,6 +306,38 @@ pub fn set_model(
         c.model.endpoint = clean(endpoint).map(|e| e.trim_end_matches('/').to_string());
         c.model.model = clean(model);
     })
+}
+
+/// Model runners installed on this computer, running or not.
+#[tauri::command]
+pub fn find_runners() -> Vec<osrs_llm::runner::Runner> {
+    osrs_llm::runner::find_installed()
+}
+
+/// Start an installed runner and wait until it answers. Starting one that's
+/// already running does nothing.
+#[tauri::command]
+pub async fn start_runner(state: State<'_, AppState>, kind: ServerKind) -> CmdResult<()> {
+    let runner =
+        osrs_llm::runner::find(kind).ok_or_else(|| format!("{} isn't installed", kind.label()))?;
+    let model = {
+        let c = state.config();
+        let same = c.model.endpoint.as_deref() == Some(runner.base_url.as_str());
+        c.model.model.clone().filter(|_| same)
+    };
+    let mut started = state.runners.lock().await;
+    if let Some(new) = osrs_llm::runner::start(&state.http, &runner, model.as_deref())
+        .await
+        .map_err(|e| message(&e))?
+    {
+        started.push(new);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_start_runner(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
+    state.update_config(|c| c.model.start_runner = on)
 }
 
 #[tauri::command]

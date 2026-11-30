@@ -41,6 +41,16 @@ async fn refresh_prices(app: tauri::AppHandle) {
     }
 }
 
+/// Stop any model runner the app started. One still starting is left be.
+fn stop_runners(app: &tauri::AppHandle) {
+    let state = app.state::<state::AppState>();
+    if let Ok(mut started) = state.runners.try_lock() {
+        for runner in started.drain(..) {
+            osrs_llm::runner::stop(runner);
+        }
+    }
+}
+
 fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -71,6 +81,9 @@ fn main() {
             commands::item_price,
             commands::detect_models,
             commands::set_model,
+            commands::find_runners,
+            commands::start_runner,
+            commands::set_start_runner,
             commands::clear_cache,
             commands::ai_recommendation,
             commands::download_model,
@@ -104,6 +117,11 @@ fn main() {
             commands::note_remove,
             commands::bosses_readiness,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running OSRS Local Helper");
+        .build(tauri::generate_context!())
+        .expect("error while building OSRS Local Helper")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                stop_runners(app);
+            }
+        });
 }
