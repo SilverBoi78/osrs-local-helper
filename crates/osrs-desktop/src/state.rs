@@ -14,6 +14,8 @@ pub struct AppState {
     /// Model runners this app started, to stop on exit. Async so two
     /// start requests at once don't start one twice.
     pub runners: tokio::sync::Mutex<Vec<osrs_llm::runner::Started>>,
+    /// The player's Sign in with ChatGPT session, if any.
+    pub chatgpt: std::sync::Arc<osrs_llm::chatgpt::ChatGpt>,
 }
 
 impl AppState {
@@ -22,6 +24,10 @@ impl AppState {
         let config = Config::load(&config_path)?;
         let http = osrs_data::client()?;
         let hub = Hub::from_config(&config, http.clone())?;
+        let chatgpt = std::sync::Arc::new(osrs_llm::chatgpt::ChatGpt::load(
+            http.clone(),
+            paths::chatgpt_file()?,
+        ));
         Ok(Self {
             config_path,
             config: Mutex::new(config),
@@ -29,6 +35,7 @@ impl AppState {
             http,
             chat: Mutex::default(),
             runners: tokio::sync::Mutex::default(),
+            chatgpt,
         })
     }
 

@@ -51,12 +51,17 @@ pub struct AppInfo {
     model_endpoint: Option<String>,
     model: Option<String>,
     start_runner: bool,
+    /// Which model answers the chat: `"chatgpt"` (the default) or `"local"`.
+    chat_provider: &'static str,
+    chatgpt_model: Option<String>,
+    chatgpt_signed_in: bool,
     config_path: String,
     data_dir: String,
 }
 
 #[tauri::command]
-pub fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
+pub async fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
+    let chatgpt_signed_in = state.chatgpt.status().await.signed_in;
     let config = state.config();
     Ok(AppInfo {
         version: env!("CARGO_PKG_VERSION"),
@@ -65,6 +70,13 @@ pub fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
         model_endpoint: config.model.endpoint.clone(),
         model: config.model.model.clone(),
         start_runner: config.model.start_runner,
+        chat_provider: if config.model.local_chat() {
+            "local"
+        } else {
+            "chatgpt"
+        },
+        chatgpt_model: config.model.chatgpt_model.clone(),
+        chatgpt_signed_in,
         config_path: state.config_path.display().to_string(),
         data_dir: config
             .data_dir()
@@ -305,6 +317,8 @@ pub fn set_model(
     state.update_config(|c| {
         c.model.endpoint = clean(endpoint).map(|e| e.trim_end_matches('/').to_string());
         c.model.model = clean(model);
+        // Picking a local model means trying it in the chat.
+        c.model.provider = Some("local".into());
     })
 }
 
@@ -333,6 +347,112 @@ pub async fn start_runner(state: State<'_, AppState>, kind: ServerKind) -> CmdRe
         started.push(new);
     }
     Ok(())
+}
+
+/// The ChatGPT sign-in, and whether the chat uses it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatGptView {
+    #[serde(flatten)]
+    status: osrs_llm::chatgpt::Status,
+    active: bool,
+    model: Option<String>,
+}
+
+async fn chatgpt_view(state: &AppState) -> ChatGptView {
+    let status = state.chatgpt.status().await;
+    let (active, model) = {
+        let c = state.config();
+        (!c.model.local_chat(), c.model.chatgpt_model.clone())
+    };
+    ChatGptView {
+        active: active && status.signed_in,
+        model,
+        status,
+    }
+}
+
+#[tauri::command]
+pub async fn chatgpt_status(state: State<'_, AppState>) -> CmdResult<ChatGptView> {
+    Ok(chatgpt_view(&state).await)
+}
+
+/// Sign in with ChatGPT in the browser, then use the plan for the chat.
+#[tauri::command]
+pub async fn chatgpt_sign_in(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<ChatGptView> {
+    use tauri_plugin_opener::OpenerExt;
+    let status = state
+        .chatgpt
+        .sign_in(|url| {
+            app.opener()
+                .open_url(url, None::<&str>)
+                .map_err(|e| format!("couldn't open the browser: {e}"))
+        })
+        .await
+        .map_err(|e| capitalise(&e.to_string()))?;
+    if status.signed_in && status.plan_usage {
+        let model = state.config().model.chatgpt_model.clone();
+        let model = match model {
+            Some(m) => Some(m),
+            None => state
+                .chatgpt
+                .models()
+                .await
+                .ok()
+                .and_then(|list| list.into_iter().next().map(|m| m.slug)),
+        };
+        state.update_config(|c| {
+            c.model.provider = Some("chatgpt".into());
+            c.model.chatgpt_model = model;
+        })?;
+    }
+    Ok(chatgpt_view(&state).await)
+}
+
+#[tauri::command]
+pub async fn chatgpt_models(
+    state: State<'_, AppState>,
+) -> CmdResult<Vec<osrs_llm::chatgpt::RemoteModel>> {
+    state
+        .chatgpt
+        .models()
+        .await
+        .map_err(|e| capitalise(&e.to_string()))
+}
+
+/// Sign out. The chat then asks to sign in again.
+#[tauri::command]
+pub async fn chatgpt_sign_out(
+    state: State<'_, AppState>,
+) -> CmdResult<osrs_llm::chatgpt::SignedOut> {
+    let out = state
+        .chatgpt
+        .sign_out()
+        .await
+        .map_err(|e| capitalise(&e.to_string()))?;
+    Ok(out)
+}
+
+/// Which model answers the chat: `"chatgpt"` or `"local"`.
+#[tauri::command]
+pub fn set_chat_provider(
+    state: State<'_, AppState>,
+    provider: String,
+    model: Option<String>,
+) -> CmdResult<()> {
+    state.update_config(|c| {
+        c.model.provider = Some(if provider == "chatgpt" {
+            provider
+        } else {
+            "local".into()
+        });
+        if let Some(m) = model.filter(|m| !m.trim().is_empty()) {
+            c.model.chatgpt_model = Some(m);
+        }
+    })
 }
 
 #[tauri::command]
@@ -373,6 +493,7 @@ pub async fn download_model(
     state.update_config(|c| {
         c.model.endpoint = Some(base_url.trim_end_matches('/').to_string());
         c.model.model = Some(model);
+        c.model.provider = Some("local".into());
     })
 }
 
@@ -462,6 +583,9 @@ pub fn set_members(state: State<'_, AppState>, members: bool) -> CmdResult<()> {
 }
 
 /// Whether chat can use a model right now, and which one.
+/// Where the chat's answers come from, when it's the ChatGPT plan.
+const CHATGPT_LABEL: &str = "ChatGPT plan";
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatStatus {
@@ -470,14 +594,46 @@ pub struct ChatStatus {
     server: Option<String>,
     /// Why there's no model, in words for the player.
     problem: Option<String>,
+    /// `"chatgpt"` or `"local"`, so the UI offers the right fix.
+    provider: &'static str,
 }
 
 #[tauri::command]
 pub async fn chat_status(state: State<'_, AppState>) -> CmdResult<ChatStatus> {
-    let (endpoint, model) = {
+    let (endpoint, model, chatgpt) = {
         let c = state.config();
-        (c.model.endpoint.clone(), c.model.model.clone())
+        (
+            c.model.endpoint.clone(),
+            c.model.model.clone(),
+            (!c.model.local_chat()).then(|| c.model.chatgpt_model.clone()),
+        )
     };
+    if let Some(chatgpt_model) = chatgpt {
+        let signed_in = state.chatgpt.status().await.signed_in;
+        return Ok(match (signed_in, chatgpt_model) {
+            (true, Some(m)) => ChatStatus {
+                ready: true,
+                model: Some(m),
+                server: Some(CHATGPT_LABEL.into()),
+                problem: None,
+                provider: "chatgpt",
+            },
+            (true, None) => ChatStatus {
+                ready: false,
+                model: None,
+                server: None,
+                problem: Some("Pick a ChatGPT model in Settings.".into()),
+                provider: "chatgpt",
+            },
+            (false, _) => ChatStatus {
+                ready: false,
+                model: None,
+                server: None,
+                problem: Some("Connect your ChatGPT account to start chatting.".into()),
+                provider: "chatgpt",
+            },
+        });
+    }
     Ok(
         match osrs_llm::choose_target(&state.http, endpoint.as_deref(), model.as_deref()).await {
             Ok(t) => ChatStatus {
@@ -485,12 +641,14 @@ pub async fn chat_status(state: State<'_, AppState>) -> CmdResult<ChatStatus> {
                 model: Some(t.model),
                 server: Some(t.server.label),
                 problem: None,
+                provider: "local",
             },
             Err(e) => ChatStatus {
                 ready: false,
                 model: None,
                 server: None,
                 problem: Some(capitalise(&e.to_string())),
+                provider: "local",
             },
         },
     )
@@ -528,23 +686,30 @@ pub async fn chat_send(
     on_event: Channel<osrs_llm::AgentEvent>,
 ) -> CmdResult<ChatReply> {
     use osrs_tools::assistant::{SLASH_HELP, run_slash};
-    use osrs_tools::{Assistant, Slash, player_summary, system_prompt};
+    use osrs_tools::{Assistant, PromptStyle, Slash, system_prompt_for};
 
-    let (player, members, endpoint, model, gear, combat, levels) = {
+    let (player, members, endpoint, model, chatgpt, gear, combat, levels) = {
         let c = state.config();
         (
             c.player.name.clone(),
             c.player.is_member(),
             c.model.endpoint.clone(),
             c.model.model.clone(),
+            (!c.model.local_chat()).then(|| c.model.chatgpt_model.clone()),
             c.gear.clone(),
             c.combat.clone(),
             c.levels.clone(),
         )
     };
+    let style = if chatgpt.is_some() {
+        PromptStyle::Hosted
+    } else {
+        PromptStyle::Local
+    };
     let assistant = Assistant::new(&state.hub, player.clone(), members)
         .with_gear(gear, combat)
-        .with_levels(levels);
+        .with_levels(levels)
+        .with_style(style);
     let text = text.trim().to_string();
 
     if let Some(slash) = Slash::parse(&text) {
@@ -564,33 +729,42 @@ pub async fn chat_send(
         });
     }
 
-    let target = osrs_llm::choose_target(&state.http, endpoint.as_deref(), model.as_deref())
-        .await
-        .map_err(|e| {
-            format!(
-                "{}. Slash commands like /money still work.",
-                capitalise(&e.to_string())
-            )
-        })?;
-    let client = osrs_llm::OpenAiClient::new(state.http.clone(), target.server.base_url.clone());
-    let summary = player_summary(&state.hub, player.as_deref(), members).await;
-    let system = system_prompt(&summary);
+    let system = system_prompt_for(&assistant.profile().await, style);
     let history = state.chat_history().messages();
-    let agent = osrs_llm::AgentConfig::new(target.model.clone());
+    let mut send = |event| {
+        let _ = on_event.send(event);
+    };
 
-    let turn = osrs_llm::run_turn(
-        &client,
-        &assistant,
-        &agent,
-        &system,
-        &history,
-        &text,
-        &mut |event| {
-            let _ = on_event.send(event);
-        },
-    )
-    .await
-    .map_err(|e| message(&e))?;
+    let (turn, model) = if let Some(chatgpt_model) = chatgpt {
+        let model = chatgpt_model.ok_or("Pick a ChatGPT model in Settings first.")?;
+        let client =
+            osrs_llm::responses::ResponsesClient::new(state.http.clone(), state.chatgpt.clone());
+        let agent = osrs_llm::AgentConfig::hosted(model.clone());
+        let turn = osrs_llm::run_turn(
+            &client, &assistant, &agent, &system, &history, &text, &mut send,
+        )
+        .await
+        .map_err(|e| message(&e))?;
+        (turn, model)
+    } else {
+        let target = osrs_llm::choose_target(&state.http, endpoint.as_deref(), model.as_deref())
+            .await
+            .map_err(|e| {
+                format!(
+                    "{}. Slash commands like /money still work.",
+                    capitalise(&e.to_string())
+                )
+            })?;
+        let client =
+            osrs_llm::OpenAiClient::new(state.http.clone(), target.server.base_url.clone());
+        let agent = osrs_llm::AgentConfig::new(target.model.clone());
+        let turn = osrs_llm::run_turn(
+            &client, &assistant, &agent, &system, &history, &text, &mut send,
+        )
+        .await
+        .map_err(|e| message(&e))?;
+        (turn, target.model)
+    };
 
     state.chat_history().push(&turn);
     Ok(ChatReply {
@@ -598,7 +772,7 @@ pub async fn chat_send(
         tools: turn.tools,
         ungrounded: turn.ungrounded,
         failure: turn.failure,
-        model: Some(target.model),
+        model: Some(model),
         slash: false,
         pending_notes: osrs_tools::journal::notes(&state.hub)
             .unwrap_or_default()

@@ -11,7 +11,7 @@ const skillNames = [
   ["Runecraft", "artisan", 55], ["Slayer", "support", 79], ["Farming", "gathering", 74],
   ["Construction", "artisan", 66], ["Hunter", "gathering", 63], ["Sailing", "support", null],
 ];
-let state = { player: null, endpoint: null, model: null };
+let state = { player: null, endpoint: null, model: null, provider: "chatgpt" };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const items = [
   { id: 4151, name: "Abyssal whip", members: true },
@@ -85,6 +85,7 @@ export async function mock(cmd, args = {}) {
     case "app_info":
       return {
         version: "0.1.0", playerName: state.player, members: true, modelEndpoint: state.endpoint, model: state.model,
+        chatProvider: state.provider, chatgptSignedIn: !!state.chatgpt, chatgptModel: state.chatgpt?.model ?? null,
         configPath: "~/.config/osrs-local-helper/config.toml", dataDir: "~/.local/share/osrs-local-helper",
       };
     case "set_player":
@@ -108,6 +109,25 @@ export async function mock(cmd, args = {}) {
     case "detect_models":
       await wait(500);
       return [{ kind: "ollama", label: "Ollama", baseUrl: "http://localhost:11434/v1", models: ["qwen3:8b", "llama3.1:8b"] }];
+    case "chatgpt_status":
+      return state.chatgpt ?? { signedIn: false, email: null, planUsage: false, active: false, model: null };
+    case "chatgpt_sign_in":
+      await wait(1500);
+      state.chatgpt = { signedIn: true, email: "player@example.com", planUsage: true, active: true, model: "gpt-6.2-sol" };
+      state.provider = "chatgpt";
+      return state.chatgpt;
+    case "chatgpt_models":
+      return [{ slug: "gpt-6.2-sol", displayName: "GPT-6.2 Sol" }, { slug: "gpt-6.1-sol", displayName: "GPT-6.1 Sol" }];
+    case "chatgpt_sign_out":
+      state.chatgpt = null;
+      return { revoked: true };
+    case "set_chat_provider":
+      state.provider = args.provider === "chatgpt" ? "chatgpt" : "local";
+      if (state.chatgpt) {
+        state.chatgpt.active = args.provider === "chatgpt";
+        if (args.model) state.chatgpt.model = args.model;
+      }
+      return null;
     case "find_runners":
       return [{ kind: "ollama", label: "Ollama", baseUrl: "http://localhost:11434/v1" }];
     case "start_runner":
@@ -117,7 +137,8 @@ export async function mock(cmd, args = {}) {
       state.startRunner = args.on;
       return null;
     case "set_model":
-      state.endpoint = args.endpoint; state.model = args.model;
+      state.endpoint = args.endpoint; state.model = args.model; state.provider = "local";
+      if (state.chatgpt) state.chatgpt.active = false;
       return null;
     case "clear_cache":
       return null;
@@ -229,7 +250,10 @@ export async function mock(cmd, args = {}) {
     case "training_report":
       return sampleTraining(args);
     case "chat_status":
-      return { ready: true, model: "google/gemma-4-e4b", server: "LM Studio", problem: null };
+      if (state.provider === "local") return { ready: true, model: "google/gemma-4-e4b", server: "LM Studio", problem: null, provider: "local" };
+      return state.chatgpt
+        ? { ready: true, model: state.chatgpt.model, server: "ChatGPT plan", problem: null, provider: "chatgpt" }
+        : { ready: false, model: null, server: null, problem: "Connect your ChatGPT account to start chatting.", provider: "chatgpt" };
     case "chat_reset":
       return null;
     case "chat_send":

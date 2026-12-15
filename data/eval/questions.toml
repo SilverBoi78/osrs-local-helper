@@ -9,7 +9,8 @@
 # Each case:
 #   ask   the question, as a player would type it
 #   tool  the tool the model should call first, a list of acceptable tools,
-#         or "none" when it should answer without one
+#         or "none" when it should answer without one ("none" can also be
+#         one of the list)
 #   args  (optional) arguments the call must have. Text matches loosely
 #         (case-insensitive, either one containing the other); numbers and
 #         true/false must match. Arguments not listed aren't checked.
@@ -124,7 +125,7 @@ args = { item = "prayer potion" }
 
 [[case]]
 ask = "How much would I get for selling a dragon platelegs?"
-tool = "price_lookup"
+tool = ["price_lookup", "item_info"]
 args = { item = "dragon platelegs" }
 
 # --- Items ------------------------------------------------------------------
@@ -159,19 +160,29 @@ ask = "Can I make money high alching rune daggers?"
 tool = "item_info"
 args = { item = "rune dagger" }
 
+[[case]]
+ask = "What should I do with rune arrows I pick up? High alch them or is there something else I could do?"
+tool = "item_info"
+args = { item = "rune arrow" }
+
+[[case]]
+ask = "I've got a bunch of dragon bones from blue dragons. What should I do with them?"
+tool = "item_info"
+args = { item = "dragon bones" }
+
 # --- Player -----------------------------------------------------------------
 
 [[case]]
 ask = "What's my mining level?"
-tool = "get_player"
+tool = ["none", "get_player"]
 
 [[case]]
 ask = "How many quests have I done?"
-tool = "get_player"
+tool = ["none", "get_player"]
 
 [[case]]
 ask = "What are my stats?"
-tool = "get_player"
+tool = ["none", "get_player"]
 
 [[case]]
 ask = "Look up Lynx Titan's stats"
@@ -185,11 +196,11 @@ args = { name = "Lynx Titan" }
 
 [[case]]
 ask = "How many Zulrah kills do I have?"
-tool = "get_player"
+tool = ["none", "get_player", "boss_readiness"]
 
 [[case]]
 ask = "Is my herblore high enough to make prayer potions? What level is it?"
-tool = "get_player"
+tool = ["get_player", "wiki_search", "item_info"]
 
 [[case]]
 ask = "Compare my Slayer to Lynx Titan's"

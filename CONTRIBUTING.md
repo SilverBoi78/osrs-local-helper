@@ -44,24 +44,27 @@ The money engine has **golden tests** (`crates/osrs-engine/tests/golden.rs`): th
 
 ## Testing a model with the chat eval
 
-`osrs-eval` asks a model the 77 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data (including a small hand-written recipe table in `crates/osrs-engine/tests/fixtures/recipes_bucket.json`), so only your model server is involved:
+`osrs-eval` asks a model the 79 questions in [`data/eval/questions.toml`](data/eval/questions.toml) and checks which tool it calls, with which arguments, and whether the answer contains a number no tool returned. It runs offline against fixture data (including a small hand-written recipe table in `crates/osrs-engine/tests/fixtures/recipes_bucket.json`), so only your model server is involved:
 
 ```sh
 cargo run -p osrs-eval -- --model google/gemma-4-e4b          # first server found
 cargo run -p osrs-eval -- --endpoint http://localhost:11434/v1 --model qwen3:8b
 ```
 
-Add `--verbose` to see every answer and `--out results.json` to save them. If your model scores well, add its `tested` line to [`data/models.toml`](data/models.toml) and its row to the table below. Questions a model got wrong for you make good new cases.
+Add `--verbose` to see every answer and `--out results.json` to save them. `--show-prompt` prints the system prompt the model gets for the eval player (its whole account profile included) and needs no model. If your model scores well, add its `tested` line to [`data/models.toml`](data/models.toml) and its row to the table below. Questions a model got wrong for you make good new cases.
 
-Results so far (77 questions; "made-up numbers" are answers with a number no tool returned):
+Results so far (79 questions; "made-up numbers" are answers with a number no tool returned):
 
 | Model | Runner and GPU | Right tool | Right arguments | Made-up numbers | Median answer time |
 | --- | --- | --- | --- | --- | --- |
-| **Gemma 4 E4B** (recommended) | LM Studio, RX 9070 XT | 94% | 96% | 0 of 77 | 9.3 s |
+| **Gemma 4 E4B** (recommended) ³ | LM Studio, RX 9070 XT | 96% | 91% | 2 of 79 | 6.9 s |
+| Qwen3.5 9B ² | LM Studio, RX 9070 XT | 94% | 94% | 12 of 79 | 7.7 s |
 | Qwen3.8 27B ¹ | LM Studio, RX 9070 XT (partly on the CPU) | 100% | 100% | about 2 of 52 | 20.9 s |
 | Bonsai 27B ¹ | LM Studio, RX 9070 XT | 83% | 100% | 2 of 52 | 16.7 s |
 
 ¹ Measured on the earlier 52-question set, before the training, planning and gear questions were added.
+² Reasons well with item data, but fills longer answers with game facts and numbers from memory (made-up numbers in 2 of 16 tricky questions with short answers, 9 of 16 with the current, more detailed answers).
+³ With the full account profile in the prompt (Dec 2026): questions about the account itself can now be answered without a tool. Both "made-up" numbers were the model's own arithmetic (99 − 60 = 39 levels).
 
 As the app gains tools, small models pick slightly worse (97% with 7 tools, 94% now); the misses are mostly reaching for wiki search. Correct-looking arithmetic by the model still counts as made up: every number must come from the engine.
 

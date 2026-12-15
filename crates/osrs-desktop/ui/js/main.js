@@ -71,8 +71,11 @@ async function start() {
     ctx.goals = [];
   }
   navigate("overview");
-  await rescanModels();
-  autostartRunner();
+  // Local models are opt-in: only look for them when the chat uses one.
+  if (ctx.info.chatProvider === "local") {
+    await rescanModels();
+    autostartRunner();
+  }
 }
 
 // "Start my runner when the app opens", if it isn't running already.
@@ -96,21 +99,20 @@ async function startRunner(runner) {
 
 function buildShell() {
   navButtons = {};
-  const nav = h(
-    "nav",
-    { class: "nav" },
-    Object.entries(routes).map(([key, route]) => {
-      const btn = h(
-        "button",
-        { class: "nav-item", onclick: () => navigate(key), title: route.label },
-        icon(route.icon),
-        h("span", {}, route.label),
-      );
-      navButtons[key] = btn;
-      return btn;
-    }),
-  );
-  foot = h("div", { class: "sidebar-foot" });
+  const navItem = (key) => {
+    const route = routes[key];
+    const btn = h(
+      "button",
+      { class: "nav-item", onclick: () => navigate(key), title: route.label },
+      icon(route.icon),
+      h("span", {}, route.label),
+    );
+    navButtons[key] = btn;
+    return btn;
+  };
+  const keys = Object.keys(routes).filter((k) => k !== "settings");
+  const nav = h("nav", { class: "nav" }, keys.map(navItem));
+  foot = h("div", { class: "me" });
   main = h("main", { class: "main" });
   app.replaceChildren(
     h(
@@ -126,7 +128,7 @@ function buildShell() {
           h("span", {}, "OSRS Local Helper", h("small", {}, `v${ctx.info.version}`)),
         ),
         nav,
-        foot,
+        h("div", { class: "sidebar-foot" }, navItem("settings"), foot),
       ),
       main,
     ),
@@ -146,30 +148,31 @@ function navigate(key) {
 function updateSidebar() {
   if (!foot) return;
   const name = ctx.player?.name ?? ctx.info.playerName;
-  const server = ctx.servers?.find((s) => s.baseUrl === ctx.info.modelEndpoint) ?? null;
-  let modelText = "Checking for a model…";
-  let on = false;
-  if (ctx.runnerStarting) {
-    modelText = `Starting ${ctx.runnerStarting}…`;
-  } else if (ctx.servers) {
-    const idle = idleRunner(ctx);
-    if (server) {
-      on = true;
-      modelText = ctx.info.model ? `${ctx.info.model}` : `${server.label} connected`;
-    } else if (idle) {
-      modelText = `${idle.label} isn't running`;
-    } else if (ctx.info.modelEndpoint) {
-      modelText = "Model server offline";
-    } else {
-      modelText = ctx.servers.length ? `${ctx.servers[0].label} found` : "No AI model (optional)";
-    }
-  }
+  const { text, on, fix } = aiStatus();
   const dot = h("span", { class: `dot ${on ? "on" : ""}` });
   // When there's something to fix, the status takes you to where you fix it.
-  const status = on
-    ? h("div", { class: "status" }, dot, modelText)
-    : h("button", { class: "status", type: "button", title: "Set up the AI model", onclick: () => navigate("settings") }, dot, modelText);
-  foot.replaceChildren(h("div", { class: "who" }, name), status);
+  const status = fix
+    ? h("button", { class: "status", type: "button", title: "Set up the AI chat", onclick: () => navigate("settings") }, dot, h("span", {}, text))
+    : h("div", { class: "status" }, dot, h("span", {}, text));
+  foot.replaceChildren(
+    h("div", { class: "avatar", "aria-hidden": "true" }, (name ?? "?").slice(0, 1).toUpperCase()),
+    h("div", { class: "me-text" }, h("div", { class: "who" }, name), status),
+  );
+}
+
+/** One line on what answers the chat, and whether it needs setting up. */
+function aiStatus() {
+  if (ctx.info.chatProvider !== "local") {
+    if (!ctx.info.chatgptSignedIn) return { text: "Connect ChatGPT", on: false, fix: true };
+    return { text: ctx.info.chatgptModel ? `ChatGPT · ${ctx.info.chatgptModel}` : "ChatGPT", on: true };
+  }
+  if (ctx.runnerStarting) return { text: `Starting ${ctx.runnerStarting}…`, on: false };
+  if (!ctx.servers) return { text: "Looking for your model…", on: false };
+  const server = ctx.servers.find((s) => s.baseUrl === ctx.info.modelEndpoint);
+  if (server) return { text: ctx.info.model ? `Local · ${ctx.info.model}` : `${server.label} connected`, on: true };
+  const idle = idleRunner(ctx);
+  if (idle) return { text: `${idle.label} isn't running`, on: false, fix: true };
+  return { text: "Local model offline", on: false, fix: true };
 }
 
 async function rescanModels() {

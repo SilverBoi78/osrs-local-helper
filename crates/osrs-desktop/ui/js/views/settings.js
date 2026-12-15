@@ -1,6 +1,8 @@
 import { api } from "../api.js";
-import { ago, busy, h, toast } from "../dom.js";
+import { ago, busy, h, icon, toast } from "../dom.js";
+import { icons } from "../icons.js";
 import { aiSetup } from "./ai-setup.js";
+import { aiCard } from "./chatgpt.js";
 
 const REPO = "https://github.com/SilverBoi78/osrs-local-helper";
 
@@ -9,7 +11,7 @@ export function settings(ctx) {
     "div",
     { class: "page" },
     h("div", { class: "page-head" }, h("h1", {}, "Settings")),
-    h("div", { class: "settings-grid" }, account(ctx), model(ctx), memory(), storage(ctx), about(ctx)),
+    h("div", { class: "settings-grid" }, account(ctx), aiCard(ctx, (opts) => localModel(ctx, opts)), memory(), storage(ctx), about(ctx)),
   );
   return page;
 }
@@ -47,7 +49,7 @@ function account(ctx) {
     error,
     h(
       "div",
-      { class: "row", style: { justifyContent: "space-between", marginTop: "18px" } },
+      { class: "setting-row" },
       h("div", {}, h("div", {}, "Membership"), h("p", { class: "hint" }, "The hiscores can't tell, so money suggestions use this.")),
       membership(ctx),
     ),
@@ -83,7 +85,11 @@ function membership(ctx) {
   return seg;
 }
 
-function model(ctx) {
+/**
+ * The experimental local model, folded away under the ChatGPT settings.
+ * `onSwitch` redraws the ChatGPT part when the chat changes provider.
+ */
+function localModel(ctx, { onSwitch }) {
   const endpoint = h("input", {
     class: "input",
     id: "endpoint",
@@ -105,58 +111,104 @@ function model(ctx) {
   };
   endpoint.addEventListener("change", fillModels);
 
+  // Choosing a model here switches the chat to it.
+  const switched = () => {
+    ctx.info.chatProvider = "local";
+    endpoint.value = ctx.info.modelEndpoint ?? "";
+    fillModels();
+    drawUsing();
+    ctx.updateSidebar();
+    onSwitch?.();
+  };
+
+  const using = h("div");
+  const drawUsing = () => {
+    if (ctx.info.chatProvider === "local") {
+      using.replaceChildren(h("p", { class: "hint", style: { marginBottom: "12px" } }, "The chat is using your local model now."));
+    } else if (ctx.info.model) {
+      const tryIt = h("button", { class: "btn", type: "button" }, "Try it in the chat");
+      tryIt.addEventListener("click", () =>
+        busy(tryIt, async () => {
+          await api.setChatProvider("local", null);
+          if (!ctx.servers) await ctx.rescanModels();
+          toast(`The chat uses ${ctx.info.model} now`);
+          switched();
+        }),
+      );
+      using.replaceChildren(
+        h("div", { class: "setting-row", style: { marginTop: 0, marginBottom: "12px" } }, h("div", {}, h("div", {}, ctx.info.model), h("p", { class: "hint" }, "Set up and ready to try.")), tryIt),
+      );
+    } else {
+      using.replaceChildren();
+    }
+  };
+
   const setup = h("div");
+  let drawn = false;
   const drawSetup = () => {
-    setup.replaceChildren(
-      aiSetup(ctx, {
-        onChange: () => {
-          endpoint.value = ctx.info.modelEndpoint ?? "";
-          fillModels();
-        },
-      }),
-    );
+    drawn = true;
+    setup.replaceChildren(aiSetup(ctx, { onChange: switched }));
     fillModels();
   };
-  drawSetup();
 
-  return h(
-    "div",
-    { class: "card" },
-    h("h2", {}, "Local AI model"),
+  const details = h(
+    "details",
+    { class: "experimental", open: ctx.info.chatProvider === "local" },
     h(
-      "p",
-      { class: "lead" },
-      "Optional. Runs on your own computer through Ollama, LM Studio or llama.cpp — on any GPU they support, or on the processor.",
+      "summary",
+      {},
+      icon(icons.chevron),
+      h("span", { class: "grow" }, "Use your own model"),
+      h("span", { class: "badge warn" }, "Experimental"),
     ),
-    setup,
     h(
-      "details",
-      { class: "advanced" },
-      h("summary", {}, "Advanced: choose a server and model by hand"),
+      "div",
+      { class: "experimental-body" },
       h(
-        "form",
-        {
-          onsubmit: async (e) => {
-            e.preventDefault();
-            await busy(save, () => api.setModel(endpoint.value, modelSelect.value || null));
-            ctx.info.modelEndpoint = endpoint.value.trim().replace(/\/+$/, "") || null;
-            ctx.info.model = modelSelect.value || null;
-            ctx.updateSidebar();
-            drawSetup();
-            toast("Model settings saved");
-          },
-        },
+        "p",
+        { class: "hint", style: { marginBottom: "14px" } },
+        "Runs on your computer through Ollama, LM Studio or llama.cpp. There's no guarantee of quality: local models can be slow and get things wrong, especially small ones.",
+      ),
+      using,
+      setup,
+      h(
+        "details",
+        { class: "advanced" },
+        h("summary", {}, "Choose a server and model by hand"),
         h(
-          "div",
-          { class: "row", style: { alignItems: "flex-end" } },
-          h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "endpoint" }, "Server address"), endpoint),
-          h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "model" }, "Model"), modelSelect),
-          save,
+          "form",
+          {
+            onsubmit: async (e) => {
+              e.preventDefault();
+              await busy(save, () => api.setModel(endpoint.value, modelSelect.value || null));
+              ctx.info.modelEndpoint = endpoint.value.trim().replace(/\/+$/, "") || null;
+              ctx.info.model = modelSelect.value || null;
+              toast("Local model saved");
+              switched();
+              drawSetup();
+            },
+          },
+          h(
+            "div",
+            { class: "row", style: { alignItems: "flex-end" } },
+            h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "endpoint" }, "Server address"), endpoint),
+            h("div", { class: "field grow", style: { marginBottom: 0 } }, h("label", { for: "model" }, "Model"), modelSelect),
+            save,
+          ),
+          h("p", { class: "hint", style: { marginTop: "10px" } }, "Any OpenAI-compatible server works."),
         ),
-        h("p", { class: "hint", style: { marginTop: "10px" } }, "Any OpenAI-compatible server works. Chat arrives in an upcoming update."),
       ),
     ),
   );
+  // Only look for runners and graphics cards once someone opens this.
+  const open = () => {
+    if (details.open && !drawn) drawSetup();
+  };
+  details.addEventListener("toggle", open);
+  drawUsing();
+  open();
+  fillModels();
+  return details;
 }
 
 function storage(ctx) {

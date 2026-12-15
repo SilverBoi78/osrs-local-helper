@@ -1,11 +1,13 @@
-// Ask: chat with the local model. The model only picks tools and words the
-// answer; every number comes from the engine. Slash commands skip the model.
+// Ask: chat with ChatGPT (or an experimental local model). The model only
+// picks tools and words the answer; every number comes from the engine.
+// Slash commands skip the model.
 
 import { api } from "../api.js";
 import { h, icon } from "../dom.js";
 import { icons } from "../icons.js";
 import { markdown } from "../markdown.js";
 import { idleRunner, startButton } from "./ai-setup.js";
+import { signInButton } from "./chatgpt.js";
 
 const SUGGESTIONS = [
   "What's the best money for me right now?",
@@ -102,9 +104,13 @@ export function chat(ctx) {
     if (!s) {
       statusEl.replaceChildren(h("span", { class: "dot" }), "Looking for your model…");
     } else if (s.ready) {
-      statusEl.replaceChildren(h("span", { class: "dot on" }), `${s.model} · ${s.server}`);
+      statusEl.replaceChildren(
+        h("span", { class: "dot on" }),
+        `${s.model} · ${s.server}`,
+        s.provider === "local" && h("span", { class: "badge warn", title: "Local models come with no guarantee of quality" }, "Experimental"),
+      );
     } else {
-      statusEl.replaceChildren(h("span", { class: "dot" }), "No AI model · slash commands still work");
+      statusEl.replaceChildren(h("span", { class: "dot" }), `${s.provider === "local" ? "No local model" : "ChatGPT not connected"} · slash commands still work`);
     }
     newChat.hidden = !state.messages.length;
   }
@@ -122,7 +128,16 @@ export function chat(ctx) {
   function emptyState() {
     const s = state.status;
     const noModel = s && !s.ready;
-    const idle = noModel ? idleRunner(ctx) : null;
+    const local = s?.provider === "local";
+    const idle = noModel && local ? idleRunner(ctx) : null;
+    let fix = null;
+    if (noModel && !local) {
+      fix = signInButton(ctx, { onDone: refreshStatus });
+    } else if (idle) {
+      fix = startButton(ctx, idle, { primary: false, onStarted: refreshStatus });
+    } else if (noModel) {
+      fix = h("button", { class: "btn", onclick: () => ctx.navigate("settings") }, "Settings");
+    }
     return h(
       "div",
       { class: "chat-empty" },
@@ -131,17 +146,15 @@ export function chat(ctx) {
       h(
         "p",
         {},
-        "Answers use your stats, live GE prices and the wiki. The AI runs on your computer, and every number comes from the app, not the model.",
+        "Answers use your stats, live GE prices and the wiki. Every number comes from the app, not the AI.",
       ),
       noModel
         ? h(
             "div",
-            { class: "banner" },
-            icon(icons.alert),
+            { class: "banner chat-connect" },
+            icon(local ? icons.alert : icons.chat),
             h("div", { class: "grow" }, idle ? `${idle.label} is installed but not running.` : s.problem),
-            idle
-              ? startButton(ctx, idle, { primary: false, onStarted: refreshStatus })
-              : h("button", { class: "btn", onclick: () => ctx.navigate("settings") }, "Set up a model"),
+            fix,
           )
         : null,
       h(

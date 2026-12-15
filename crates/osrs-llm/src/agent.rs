@@ -44,6 +44,8 @@ pub struct AgentConfig {
     pub max_tool_calls: usize,
     pub temperature: f32,
     pub stream: bool,
+    /// Which numbers in the answer must come from the data.
+    pub check_numbers: grounding::NumberCheck,
 }
 
 impl AgentConfig {
@@ -53,6 +55,17 @@ impl AgentConfig {
             max_tool_calls: 6,
             temperature: 0.2,
             stream: true,
+            check_numbers: grounding::NumberCheck::All,
+        }
+    }
+
+    /// For a frontier model (ChatGPT): more room to look things up, and
+    /// only GP amounts need backing, since it knows the game's fixed numbers.
+    pub fn hosted(model: impl Into<String>) -> Self {
+        Self {
+            max_tool_calls: 10,
+            check_numbers: grounding::NumberCheck::Money,
+            ..Self::new(model)
         }
     }
 }
@@ -228,6 +241,7 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
             reply
         };
 
+        tracing::debug!(finish = ?reply.finish_reason, usage = ?reply.usage, "model reply");
         if reply.tool_calls.is_empty() || out_of_calls {
             let answer = if reply.content.trim().is_empty() {
                 let text = "Sorry, I couldn't come up with an answer. Try asking another way, or use a slash command like /money.";
@@ -246,6 +260,7 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
                 history.len() + 1,
                 started,
                 requests,
+                config.check_numbers,
             ));
         }
 
@@ -313,6 +328,7 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
                             history.len() + 1,
                             started,
                             requests,
+                            config.check_numbers,
                         ));
                     }
                     retried_bad_args = true;
@@ -334,6 +350,7 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
                 arguments: args.clone(),
             });
             let result = toolbox.call(name, args.clone()).await;
+            tracing::debug!(tool = name, result = ?result.as_ref().map(|o| &o.content), "tool result");
             let (content, record) = match result {
                 Ok(out) => (
                     out.content.clone(),
@@ -375,6 +392,7 @@ pub async fn run_turn<P: Provider, T: Toolbox>(
 
 /// `messages` is everything sent this turn (system, history, question,
 /// tool traffic, answer); this turn's part starts at `turn_start`.
+#[allow(clippy::too_many_arguments)]
 fn finish(
     answer: String,
     tools: Vec<ToolRecord>,
@@ -383,6 +401,7 @@ fn finish(
     turn_start: usize,
     started: Instant,
     requests: u32,
+    check_numbers: grounding::NumberCheck,
 ) -> Turn {
     let contents: Vec<&Value> = tools.iter().map(|t| &t.content).collect();
     let args: Vec<&Value> = tools.iter().map(|t| &t.arguments).collect();
@@ -400,7 +419,7 @@ fn finish(
     let ungrounded = if failure.is_some() {
         Vec::new()
     } else {
-        grounding::ungrounded(&answer, &context, &all)
+        grounding::ungrounded_with(&answer, &context, &all, check_numbers)
     };
     Turn {
         answer,

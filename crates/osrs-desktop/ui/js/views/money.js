@@ -329,26 +329,28 @@ function pageTabs(ctx) {
 
 /** Compact "best money right now" card for the overview. */
 export function topPicks(ctx) {
-  const card = h("div", { class: "card picks" }, h("div", { class: "skeleton", style: { height: "60px" } }));
+  const section = h("section", { class: "section picks" }, h("div", { class: "skeleton", style: { height: "92px" } }));
   const draw = (view) => {
     const top = view?.report.available.slice(0, 3) ?? [];
-    card.replaceChildren(
+    section.replaceChildren(
       h(
         "div",
-        { class: "row", style: { justifyContent: "space-between", marginBottom: "6px" } },
-        h("h2", { style: { margin: 0 } }, "Best money right now"),
-        h("button", { class: "link", onclick: () => ctx.navigate("money") }, "See all"),
+        { class: "section-head" },
+        h("h2", {}, "Best money right now"),
+        h("button", { class: "link with-icon", onclick: () => ctx.navigate("money") }, "See all", icon(icons.chevron)),
       ),
       top.length
         ? h(
             "div",
             { class: "picks-list" },
-            top.map((e) =>
+            top.map((e, i) =>
               h(
                 "button",
                 { class: "pick", onclick: () => ctx.navigate("money") },
+                h("span", { class: "pick-rank" }, i + 1),
                 h("span", { class: "pick-name" }, e.method.name),
-                h("span", { class: "pick-gp num" }, fmt.compact(e.profit.gpPerHour), h("small", {}, "/hr")),
+                h("span", { class: "pick-gp num" }, fmt.compact(e.profit.gpPerHour), h("small", {}, " gp/hr")),
+                e.why && h("span", { class: "pick-why" }, capFirst(e.why)),
               ),
             ),
           )
@@ -362,11 +364,11 @@ export function topPicks(ctx) {
         ctx.money = view;
         draw(view);
       },
-      () => card.remove(),
+      () => section.remove(),
     );
   load();
   ctx.onPrices = load;
-  return card;
+  return section;
 }
 
 const capFirst = (s) => s[0].toUpperCase() + s.slice(1);

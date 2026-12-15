@@ -22,7 +22,7 @@ use clap::Parser;
 use osrs_data::{HiscoresClient, PricesClient, WikiClient, WikiSyncClient};
 use osrs_llm::{AgentConfig, OpenAiClient, choose_target, run_turn};
 use osrs_store::{Hub, Store};
-use osrs_tools::{Assistant, player_summary, system_prompt};
+use osrs_tools::{Assistant, system_prompt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wiremock::matchers::{method, path, path_regex};
@@ -51,6 +51,10 @@ struct Args {
     /// Print each answer.
     #[arg(long, short)]
     verbose: bool,
+    /// Print the system prompt the model gets for the eval player, then stop.
+    /// No model is needed.
+    #[arg(long)]
+    show_prompt: bool,
 }
 
 #[derive(Deserialize)]
@@ -88,8 +92,10 @@ impl OneOrMany {
         calls: &'t [osrs_llm::agent::ToolRecord],
     ) -> Option<Option<&'t osrs_llm::agent::ToolRecord>> {
         let names = self.names();
-        if names == ["none"] {
-            return calls.is_empty().then_some(None);
+        // "none" in a list: answering without a tool is one of the right
+        // answers (the question is about the account the prompt describes).
+        if calls.is_empty() {
+            return names.contains(&"none").then_some(None);
         }
         calls
             .iter()
@@ -205,7 +211,7 @@ impl Respond for Hiscores {
     }
 }
 
-/// A made-up search result named after the query. Real wiki text isn't
+/// A made-up search result or page named after the query. Real wiki text isn't
 /// stored in the repo (it's CC BY-NC-SA), and the eval only scores the tool
 /// call, not the page.
 struct WikiSearch;
@@ -232,6 +238,17 @@ impl Respond for WikiSearch {
                 r#"{"bucket":[]}"#.to_string()
             };
             return ResponseTemplate::new(200).set_body_string(body);
+        }
+        // A page: stand-in text with one section, named after the title.
+        if param("action") == "parse" {
+            let title = param("page");
+            let html = format!(
+                "<p>{title} is described on this wiki page. (Stand-in text for the offline eval: \
+                 tell the user to open the link for details.)</p>\
+                 <div class=\"mw-heading mw-heading2\"><h2>Strategy</h2></div><p>Stand-in strategy.</p>"
+            );
+            return ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"parse": {"title": title, "text": html}}));
         }
         // Item descriptions (for wear requirements): none in the fixtures.
         if param("prop") == "revisions" {
@@ -339,14 +356,6 @@ async fn main() -> Result<()> {
     }
 
     let http = osrs_data::client()?;
-    let target = choose_target(&http, args.endpoint.as_deref(), args.model.as_deref())
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let model_http = osrs_data::reqwest::Client::builder()
-        .timeout(Duration::from_secs(600))
-        .build()?;
-    let client = OpenAiClient::new(model_http, target.server.base_url.clone());
-
     let sources = mock_sources().await;
     let dir = tempfile::tempdir()?;
     let store = Arc::new(Store::open(&dir.path().join("eval.sqlite"))?);
@@ -367,7 +376,19 @@ async fn main() -> Result<()> {
 
     let assistant = Assistant::new(&hub, Some(PLAYER.into()), true)
         .with_gear(fixture_gear(), Default::default());
-    let system = system_prompt(&player_summary(&hub, Some(PLAYER), true).await);
+    let system = system_prompt(&assistant.profile().await);
+    if args.show_prompt {
+        println!("{system}");
+        return Ok(());
+    }
+
+    let target = choose_target(&http, args.endpoint.as_deref(), args.model.as_deref())
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let model_http = osrs_data::reqwest::Client::builder()
+        .timeout(Duration::from_secs(600))
+        .build()?;
+    let client = OpenAiClient::new(model_http, target.server.base_url.clone());
     let mut agent = AgentConfig::new(target.model.clone());
     agent.stream = false;
     agent.temperature = 0.0;
@@ -629,7 +650,8 @@ mod tests {
             .call("item_info", serde_json::json!({"item": "rune kiteshield"}))
             .await
             .unwrap();
-        assert!(item.content["high_alch_profit"].is_i64());
+        assert!(item.content["buying_to_alch"]["profit_each"].is_i64());
+        assert!(item.content["if_you_already_have_it"]["better_option"].is_string());
         let req = a
             .call(
                 "check_requirements",
@@ -665,6 +687,15 @@ mod tests {
             .call("wiki_search", serde_json::json!({"query": "wintertodt"}))
             .await
             .unwrap();
-        assert_eq!(wiki.content["results"][0]["title"], "wintertodt");
+        assert_eq!(wiki.content["page"], "wintertodt");
+        assert_eq!(wiki.content["sections"][0], "Strategy");
+        let section = a
+            .call(
+                "wiki_search",
+                serde_json::json!({"query": "wintertodt", "section": "strategy"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(section.content["text"], "## Strategy\n\nStand-in strategy.");
     }
 }

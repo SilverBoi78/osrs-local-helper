@@ -5,13 +5,18 @@
 //! Metal, or plain CPU) is handled entirely by whichever server the player
 //! runs; this crate only speaks HTTP to it, so it works on any OS and any GPU
 //! that server supports.
+//!
+//! [`responses`] adds the player's ChatGPT plan as an optional hosted
+//! provider, through Sign in with ChatGPT ([`chatgpt`]).
 
 pub mod agent;
 pub mod catalog;
 pub mod chat;
+pub mod chatgpt;
 pub mod download;
 pub mod grounding;
 pub mod hardware;
+pub mod responses;
 pub mod runner;
 pub mod schema;
 
@@ -36,6 +41,9 @@ pub enum LlmError {
     Decode(String, #[source] reqwest::Error),
     #[error("download failed: {0}")]
     Download(String),
+    /// From a hosted provider (ChatGPT), already worded for the player.
+    #[error("{0}")]
+    Hosted(String),
 }
 
 /// Known local model servers.
@@ -190,6 +198,43 @@ pub async fn detect(http: &reqwest::Client, extra: &[String]) -> Vec<ModelServer
         .into_iter()
         .flatten()
         .collect()
+}
+
+/// Either kind of chat backend, so callers can pick one at run time (the
+/// [`Provider`] trait isn't object-safe).
+#[derive(Clone)]
+pub enum Backend {
+    /// Ollama, LM Studio, llama.cpp or another OpenAI-compatible server.
+    Local(OpenAiClient),
+    /// The player's ChatGPT plan.
+    ChatGpt(responses::ResponsesClient),
+}
+
+impl Provider for Backend {
+    fn supports_tools(&self) -> bool {
+        match self {
+            Backend::Local(c) => c.supports_tools(),
+            Backend::ChatGpt(c) => c.supports_tools(),
+        }
+    }
+
+    async fn chat(&self, req: &chat::ChatRequest) -> Result<chat::Reply, LlmError> {
+        match self {
+            Backend::Local(c) => c.chat(req).await,
+            Backend::ChatGpt(c) => c.chat(req).await,
+        }
+    }
+
+    async fn chat_stream(
+        &self,
+        req: &chat::ChatRequest,
+        on_delta: &mut (dyn FnMut(chat::Delta) + Send),
+    ) -> Result<chat::Reply, LlmError> {
+        match self {
+            Backend::Local(c) => c.chat_stream(req, on_delta).await,
+            Backend::ChatGpt(c) => c.chat_stream(req, on_delta).await,
+        }
+    }
 }
 
 /// The server and model a chat should use.

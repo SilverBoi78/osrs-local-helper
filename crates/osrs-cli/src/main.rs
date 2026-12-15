@@ -154,6 +154,10 @@ enum Command {
         /// Model server base URL, e.g. http://localhost:1234/v1
         #[arg(long)]
         endpoint: Option<String>,
+        /// Answer with your ChatGPT plan (sign in under Settings in the
+        /// desktop app first). With --model, picks the ChatGPT model.
+        #[arg(long)]
+        chatgpt: bool,
     },
     /// Manage the local game-data snapshot.
     Data {
@@ -384,9 +388,10 @@ async fn main() -> Result<()> {
             question,
             model,
             endpoint,
+            chatgpt,
         } => {
             let question = (!question.is_empty()).then(|| question.join(" "));
-            chat::chat(&config, &hub(&config)?, question, model, endpoint).await
+            chat::chat(&config, &hub(&config)?, question, model, endpoint, chatgpt).await
         }
         Command::Data {
             action: DataAction::Update,

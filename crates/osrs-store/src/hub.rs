@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex};
 use osrs_data::hiscores::normalize_name;
 use osrs_data::prices::{AverageSnapshot, search_items};
 use osrs_data::{
-    HiscoresClient, ItemMapping, LatestPrice, Player, PricesClient, SyncData, WikiClient,
-    WikiGuide, WikiPage, WikiRecipe, WikiSyncClient,
+    HiscoresClient, ItemMapping, LatestPrice, Player, PricesClient, SyncData, WikiArticle,
+    WikiClient, WikiGuide, WikiPage, WikiRecipe, WikiSyncClient,
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -497,6 +497,24 @@ impl Hub {
         let key = format!("wiki:search:{}", query.to_lowercase());
         self.cached(&key, ttl::WIKI_SEARCH, Refresh::IfStale, || {
             client.search(query, 3)
+        })
+        .await
+    }
+
+    /// One wiki page's text, by title (`None` if there's no such page).
+    /// Cached for a day, like searches.
+    pub async fn wiki_article(&self, title: &str) -> Result<Fresh<Option<WikiArticle>>> {
+        let Some(client) = &self.wiki else {
+            return Ok(Fresh {
+                value: None,
+                fetched_at: now(),
+                origin: Origin::Cache,
+            });
+        };
+        let title = title.trim();
+        let key = format!("wiki:page:{}", title.to_lowercase());
+        self.cached(&key, ttl::WIKI_SEARCH, Refresh::IfStale, || {
+            client.article(title)
         })
         .await
     }

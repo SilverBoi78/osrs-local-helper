@@ -27,6 +27,17 @@ pub struct WikiPage {
     pub extract: String,
 }
 
+/// A wiki page's text, read by [`WikiClient::article`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WikiArticle {
+    /// The page's real title (after redirects).
+    pub title: String,
+    pub url: String,
+    /// Plain text with `## ` headings and `|`-separated table cells; see
+    /// [`crate::wiki_text`].
+    pub text: String,
+}
+
 /// Link to a wiki page by title.
 pub fn page_url(title: &str) -> String {
     let mut path = String::new();
@@ -134,6 +145,40 @@ impl WikiClient {
                 title: p.title,
             })
             .collect())
+    }
+
+    /// One page's full text, tables included. `None` if there's no page
+    /// with that title (redirects are followed). One request.
+    pub async fn article(&self, title: &str) -> Result<Option<WikiArticle>> {
+        #[derive(Deserialize)]
+        struct Resp {
+            #[serde(default)]
+            parse: Option<Parsed>,
+        }
+        #[derive(Deserialize)]
+        struct Parsed {
+            title: String,
+            #[serde(default)]
+            text: String,
+        }
+        let req = self.http.get(&self.api).query(&[
+            ("action", "parse"),
+            ("format", "json"),
+            ("formatversion", "2"),
+            ("page", title.trim()),
+            ("prop", "text"),
+            ("redirects", "1"),
+            ("disablelimitreport", "1"),
+            ("disableeditsection", "1"),
+            ("disabletoc", "1"),
+        ]);
+        // A missing page comes back as `{"error": {...}}`, without `parse`.
+        let resp: Resp = get_json(req).await?;
+        Ok(resp.parse.map(|p| WikiArticle {
+            url: page_url(&p.title),
+            text: crate::wiki_text::html_to_text(&p.text),
+            title: p.title,
+        }))
     }
 
     /// Every money-making guide, a few requests in total (500 per request).

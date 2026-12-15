@@ -59,6 +59,30 @@ pub struct ModelConfig {
     /// Start the runner for `endpoint` (Ollama or LM Studio) when the
     /// desktop app opens, if it isn't running. The app stops it on exit.
     pub start_runner: bool,
+    /// Which model answers the chat: `"chatgpt"` for the player's ChatGPT
+    /// plan (Sign in with ChatGPT) or `"local"` for the model above. Unset
+    /// means ChatGPT, unless a local server was set up before ChatGPT was
+    /// the default.
+    pub provider: Option<String>,
+    /// The ChatGPT model to use, as OpenAI lists it for the account.
+    pub chatgpt_model: Option<String>,
+}
+
+impl ModelConfig {
+    /// ChatGPT was chosen by name (the CLI only follows an explicit choice).
+    pub fn uses_chatgpt(&self) -> bool {
+        self.provider.as_deref() == Some("chatgpt")
+    }
+
+    /// Whether the desktop chat uses the local model. ChatGPT is the
+    /// default; the local model is opt-in.
+    pub fn local_chat(&self) -> bool {
+        match self.provider.as_deref() {
+            Some("chatgpt") => false,
+            Some(_) => true,
+            None => self.endpoint.is_some(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,5 +163,19 @@ mod tests {
         let cfg: Config = toml::from_str("[player]\nname = \"Zezima\"\n").unwrap();
         assert_eq!(cfg.player.name.as_deref(), Some("Zezima"));
         assert_eq!(cfg.model, ModelConfig::default());
+    }
+
+    #[test]
+    fn chatgpt_is_the_default_chat() {
+        let mut m = ModelConfig::default();
+        assert!(!m.local_chat());
+        // Set up before ChatGPT was the default: keep using it.
+        m.endpoint = Some("http://localhost:11434/v1".into());
+        assert!(m.local_chat());
+        m.provider = Some("chatgpt".into());
+        assert!(!m.local_chat());
+        m.provider = Some("local".into());
+        m.endpoint = None;
+        assert!(m.local_chat());
     }
 }

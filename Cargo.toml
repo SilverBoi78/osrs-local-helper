@@ -28,8 +28,8 @@ osrs-tools = { path = "crates/osrs-tools" }
 osrs-llm = { path = "crates/osrs-llm" }
 
 # Runtime
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
-reqwest = { version = "0.13.5", features = ["json", "query", "gzip", "stream"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+reqwest = { version = "0.13.5", features = ["json", "query", "form", "gzip", "stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.3"
@@ -37,6 +37,11 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 directories = "6.0.0"
 futures = "0.3.34"
 sysinfo = { version = "0.40.4", default-features = false, features = ["system", "gpu"] }
+
+# Sign in with ChatGPT (PKCE, state and nonce)
+sha2 = "0.11.2"
+base64 = "0.23.1"
+getrandom = "0.4.3"
 
 # Errors and logging
 thiserror = "2.0.21"

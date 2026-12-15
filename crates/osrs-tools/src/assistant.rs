@@ -28,7 +28,14 @@ pub struct Assistant<'a> {
     members: bool,
     /// Also consider the wiki guides imported on this computer.
     include_wiki: bool,
+    /// Most characters of a wiki page to hand the model at once.
+    page_chars: usize,
 }
+
+/// Wiki page budgets: about 1,500 tokens for a small local model with a
+/// short context, about 5,000 for a hosted one.
+const LOCAL_PAGE_CHARS: usize = 6_000;
+const HOSTED_PAGE_CHARS: usize = 20_000;
 
 impl<'a> Assistant<'a> {
     pub fn new(hub: &'a Hub, player: Option<String>, members: bool) -> Self {
@@ -40,7 +47,17 @@ impl<'a> Assistant<'a> {
             player: player.filter(|p| !p.trim().is_empty()),
             members,
             include_wiki: true,
+            page_chars: LOCAL_PAGE_CHARS,
         }
+    }
+
+    /// Fit the tools to the model: a hosted model reads longer wiki pages.
+    pub fn with_style(mut self, style: PromptStyle) -> Self {
+        self.page_chars = match style {
+            PromptStyle::Local => LOCAL_PAGE_CHARS,
+            PromptStyle::Hosted => HOSTED_PAGE_CHARS,
+        };
+        self
     }
 
     /// Add the player's saved gear, for the DPS tools.
@@ -151,8 +168,11 @@ pub fn specs() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "item_info",
-            "Get facts about an item: examine text, members only or not, high and low alchemy values, \
-             high alchemy profit, GE buy limit and wiki link.",
+            "Everything about one item: what it is and what it's used for (from the wiki), the levels to \
+             use it, alchemy values, and for items the user already has whether to high alch or sell \
+             them (with live prices, rune costs and alching tips). Also the profit from buying it to \
+             alch, the GE buy limit and wiki link. Use it for \"what should I do with X\", \"is X worth \
+             alching\" and \"what is X used for\".",
             json!({
                 "type": "object",
                 "properties": {
@@ -279,12 +299,16 @@ pub fn specs() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "wiki_search",
-            "Search the Old School RuneScape Wiki for anything else: quests, bosses, monsters, locations, \
-             game mechanics. Returns page titles, links and a short summary.",
+            "Read the Old School RuneScape Wiki: finds the page for a query (a monster, place, quest, boss, \
+             item, skill or mechanic) and returns its text, tables included: locations, requirements, \
+             strategy, drops. A long page comes with its section names: call again with section to read \
+             one part, e.g. \"Locations\" or \"Strategy\". Slayer monsters also have a task guide page \
+             comparing every location, named like \"Slayer task/Fire giants\".",
             json!({
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "What to search for."}
+                    "query": {"type": "string", "description": "A page title or what to search for, e.g. \"Fire giant\", \"Slayer task/Fire giants\" or \"Zul-Andra\"."},
+                    "section": {"type": "string", "description": "Only this section of the page, e.g. \"Locations\"."}
                 },
                 "required": ["query"]
             }),
@@ -693,6 +717,16 @@ impl Assistant<'_> {
         if let Some(examine) = &item.examine {
             out.insert("examine".into(), examine.clone().into());
         }
+        // The wiki's opening text: what it is, what it's used for, and the
+        // levels to wear or use it.
+        if let Ok(leads) = self.hub.page_leads(std::slice::from_ref(&item.name)).await
+            && let Some(lead) = leads.get(&item.name).filter(|l| !l.trim().is_empty())
+        {
+            out.insert(
+                "wiki_description".into(),
+                clip(&plain_wikitext(lead), 700).into(),
+            );
+        }
         out.insert("members_only".into(), item.members.into());
         if let Some(v) = item.highalch {
             out.insert("high_alch_value".into(), v.into());
@@ -703,18 +737,122 @@ impl Assistant<'_> {
         if let Some(limit) = item.limit {
             out.insert("buy_limit_per_4_hours".into(), limit.into());
         }
-        // High alchemy profit: alch value minus the item and a nature rune.
+        let view = self.hub.price(item.id, Refresh::IfStale).await.ok();
+        let buy = view.as_ref().and_then(|v| v.latest).and_then(|l| l.high);
+        let sell = view.as_ref().and_then(|v| v.latest).and_then(|l| l.low);
+        if let Some(hour) = view.as_ref().and_then(|v| v.hour) {
+            out.insert("traded_last_hour".into(), hour.total_volume().into());
+        }
         if let Some(high_alch) = item.highalch
-            && let Ok(view) = self.hub.price(item.id, Refresh::IfStale).await
-            && let Some(buy) = view.latest.and_then(|l| l.high)
-            && let Some(nature) = self.nature_rune_price().await
+            && let Some(nature) = self.rune_price("Nature rune").await
         {
-            out.insert(
-                "high_alch_profit".into(),
-                (high_alch as i64 - buy as i64 - nature as i64).into(),
+            let fire = self.rune_price("Fire rune").await;
+            let alch_keeps = high_alch as i64 - nature as i64;
+            // Ones the player already has: sell them, or alch them.
+            let mut owned = Map::new();
+            owned.insert(
+                "high_alch_keeps_each_with_fire_staff".into(),
+                alch_keeps.into(),
             );
+            if let Some(fire) = fire {
+                owned.insert(
+                    "high_alch_keeps_each_without_fire_staff".into(),
+                    (alch_keeps - 5 * fire as i64).into(),
+                );
+            }
+            let sold = sell.map(|sell| sell as i64 - GeTax::default().tax_on(sell) as i64);
+            let alch_wins = sold.is_none_or(|sold| alch_keeps >= sold);
+            if let Some(sold) = sold {
+                owned.insert("ge_sell_gets_each_after_tax".into(), sold.into());
+                let (better, by) = if alch_wins {
+                    ("high alch", alch_keeps - sold)
+                } else {
+                    ("sell on the GE", sold - alch_keeps)
+                };
+                owned.insert("better_option".into(), better.into());
+                owned.insert("better_by_each".into(), by.into());
+            }
+            // Spelled out, so a small model can't mix up the alch value with
+            // what an alch actually leaves you.
+            let without_staff = fire.map(|f| alch_keeps - 5 * f as i64);
+            let verdict = match sold {
+                Some(sold) if alch_wins => format!(
+                    "High alch them. Each alch leaves {} after paying for the nature rune with a fire staff{}, against {} each selling on the GE.",
+                    gp(alch_keeps),
+                    without_staff
+                        .map(|w| format!(" ({} without one)", gp(w)))
+                        .unwrap_or_default(),
+                    gp(sold),
+                ),
+                Some(sold) if alch_keeps <= 0 => format!(
+                    "Sell them on the GE for about {} each. Don't alch them: an alch loses money after the nature rune.",
+                    gp(sold),
+                ),
+                Some(sold) => format!(
+                    "Sell them on the GE for about {} each. Don't alch them: an alch leaves only {} after the nature rune.",
+                    gp(sold),
+                    gp(alch_keeps),
+                ),
+                None => format!(
+                    "No recent GE trades to compare with. An alch leaves {} after paying for the nature rune with a fire staff.",
+                    gp(alch_keeps),
+                ),
+            };
+            owned.insert("verdict".into(), verdict.into());
+            out.insert("if_you_already_have_it".into(), Value::Object(owned));
+
+            // Buying it on the GE just to alch it.
+            if let Some(buy) = buy {
+                out.insert(
+                    "buying_to_alch".into(),
+                    json!({
+                        "ge_buy_price_each": buy,
+                        "profit_each": alch_keeps - buy as i64,
+                    }),
+                );
+            }
+
+            // How to alch, only when alching is worth it: otherwise the tips
+            // read like a suggestion to alch.
+            let worth_alching = alch_wins || buy.is_some_and(|b| alch_keeps > b as i64);
+            let mut spell = Map::new();
+            spell.insert("magic_level_needed".into(), 55.into());
+            if let Some(level) = self.own_level("Magic").await {
+                spell.insert("your_magic_level".into(), level.into());
+            }
+            spell.insert("magic_xp_per_cast".into(), 65.into());
+            spell.insert(
+                "runes_per_cast".into(),
+                "1 nature rune and 5 fire runes".into(),
+            );
+            spell.insert("nature_rune_price".into(), nature.into());
+            if let Some(fire) = fire {
+                spell.insert("fire_rune_price".into(), fire.into());
+            }
+            spell.insert(
+                "tips".into(),
+                json!([
+                    "Wield a staff of fire, fire battlestaff, mystic fire staff, or a lava, smoke or steam battlestaff, or hold a tome of fire: the fire runes are then free and a cast costs only the nature rune.",
+                    "Bryophyta's staff saves the nature rune on 1 cast in 15 on average.",
+                    "Each cast alchs one item, even from a stack.",
+                    "Alching is a steady way to train Magic, and many players alch while doing something else, such as moving between agility obstacles.",
+                ]),
+            );
+            if worth_alching {
+                out.insert("high_alchemy".into(), Value::Object(spell));
+            }
+        }
+        if let Some(buy) = buy {
             out.insert("instant_buy_price".into(), buy.into());
-            out.insert("nature_rune_price".into(), nature.into());
+        }
+        if let Some(sell) = sell {
+            out.insert("instant_sell_price".into(), sell.into());
+        }
+        let levels = self
+            .own_levels(&["Attack", "Strength", "Defence", "Ranged", "Magic", "Prayer"])
+            .await;
+        if !levels.is_empty() {
+            out.insert("your_levels".into(), Value::Object(levels));
         }
         out.insert("wiki".into(), item.wiki_url().into());
         if !others.is_empty() {
@@ -730,11 +868,43 @@ impl Assistant<'_> {
         })
     }
 
-    async fn nature_rune_price(&self) -> Option<u64> {
-        let items = self.hub.search_items("Nature rune", 1).await.ok()?;
-        let rune = items.into_iter().find(|i| i.name == "Nature rune")?;
+    async fn rune_price(&self, name: &str) -> Option<u64> {
+        let items = self.hub.search_items(name, 1).await.ok()?;
+        let rune = items.into_iter().find(|i| i.name == name)?;
         let view = self.hub.price(rune.id, Refresh::IfStale).await.ok()?;
         view.latest.and_then(|l| l.high)
+    }
+
+    /// The user's levels in some skills, leaving out any we don't know.
+    async fn own_levels(&self, skills: &[&str]) -> Map<String, Value> {
+        let mut out = Map::new();
+        let Some(name) = self.player.as_deref() else {
+            return out;
+        };
+        let Ok(player) = self.hub.player(name, Refresh::IfStale).await else {
+            return out;
+        };
+        let sync = self
+            .hub
+            .wikisync(name, Refresh::IfStale)
+            .await
+            .ok()
+            .and_then(|f| f.value);
+        let account = money::Account::new(&player.value, sync.as_ref(), self.members);
+        for skill in skills {
+            if let Some(level) = account.level(skill) {
+                out.insert((*skill).to_string(), level.into());
+            }
+        }
+        out
+    }
+
+    async fn own_level(&self, skill: &str) -> Option<u32> {
+        self.own_levels(&[skill])
+            .await
+            .get(skill)?
+            .as_u64()
+            .map(|l| l as u32)
     }
 
     async fn check_requirements(&self, args: &Value) -> Result<ToolOutput, String> {
@@ -1405,30 +1575,132 @@ impl Assistant<'_> {
     }
 
     async fn wiki_search(&self, args: &Value) -> Result<ToolOutput, String> {
+        use osrs_data::wiki_text;
+
         let query = str_arg(args, "query").ok_or("missing query")?;
-        let found = self
+        let wanted_section = str_arg(args, "section");
+        let wiki_error = |e: StoreError| format!("Couldn't read the wiki: {e}");
+        // The query is often a page title already; otherwise search.
+        let mut others: Vec<String> = Vec::new();
+        let mut article = self
             .hub
-            .wiki_search(query)
+            .wiki_article(query)
             .await
-            .map_err(|e| format!("Couldn't search the wiki: {e}"))?;
-        if found.value.is_empty() {
-            return Err(format!("The wiki has no pages matching \"{query}\"."));
+            .map_err(wiki_error)?
+            .value;
+        if article.is_none() {
+            let found = self.hub.wiki_search(query).await.map_err(wiki_error)?;
+            let mut titles = found.value.into_iter().map(|p| p.title);
+            let Some(best) = titles.next() else {
+                return Err(format!("The wiki has no pages matching \"{query}\"."));
+            };
+            others = titles.collect();
+            article = self
+                .hub
+                .wiki_article(&best)
+                .await
+                .map_err(wiki_error)?
+                .value;
         }
-        let results: Vec<Value> = found
-            .value
-            .iter()
-            .map(|p| json!({"title": p.title, "url": p.url, "summary": p.extract}))
-            .collect();
-        let summary = found
-            .value
-            .iter()
-            .map(|p| p.title.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
+        let Some(article) = article else {
+            return Err(format!("Couldn't open the wiki page for \"{query}\"."));
+        };
+
+        let headings = wiki_text::headings(&article.text);
+        let mut out = Map::new();
+        out.insert("page".into(), article.title.clone().into());
+        out.insert("url".into(), article.url.clone().into());
+        let (text, label) = match wanted_section {
+            Some(name) => {
+                match wiki_text::section(&article.text, name) {
+                    Some(part) => (part, format!("{} · {name}", article.title)),
+                    None => {
+                        out.insert(
+                        "note".into(),
+                        format!("The page has no section called \"{name}\"; here is the start of it.")
+                            .into(),
+                    );
+                        (article.text.clone(), article.title.clone())
+                    }
+                }
+            }
+            None => (article.text.clone(), article.title.clone()),
+        };
+        let clipped = clip_lines(&text, self.page_chars);
+        let truncated = clipped.len() < text.len();
+        out.insert("text".into(), clipped.into());
+        if truncated {
+            out.insert(
+                "truncated".into(),
+                "The text was cut short. Ask for one section to read the rest.".into(),
+            );
+        }
+        if (truncated || wanted_section.is_none()) && !headings.is_empty() {
+            out.insert("sections".into(), json!(headings));
+        }
+        if !others.is_empty() {
+            out.insert("other_matching_pages".into(), json!(others));
+        }
         Ok(ToolOutput {
-            content: json!({ "results": results }),
-            summary,
+            content: Value::Object(out),
+            summary: label,
         })
+    }
+}
+
+/// The first `max` bytes of `text`, cut at a line end.
+fn clip_lines(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_string();
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let cut = &text[..end];
+    cut[..cut.rfind('\n').unwrap_or(end)].trim_end().to_string()
+}
+
+/// Wikitext as plain text: templates and bold/italic marks dropped,
+/// `[[page|label]]` links reduced to their label.
+fn plain_wikitext(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        rest = match rest[start..].find("}}") {
+            Some(end) => &rest[start + end + 2..],
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    let mut plain = String::new();
+    let mut rest = out.as_str();
+    while let Some(start) = rest.find("[[") {
+        plain.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find("]]") else {
+            rest = &rest[start + 2..];
+            continue;
+        };
+        let inner = &rest[start + 2..start + end];
+        plain.push_str(inner.rsplit('|').next().unwrap_or(inner));
+        rest = &rest[start + end + 2..];
+    }
+    plain.push_str(rest);
+    let plain = plain.replace("'''", "").replace("''", "");
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The first `max` characters of `text`, cut at a sentence end if possible.
+fn clip(text: &str, max: usize) -> String {
+    let text = text.trim();
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(max).collect();
+    match cut.rfind(". ") {
+        Some(i) => cut[..=i].to_string(),
+        None => format!("{cut}…"),
     }
 }
 
@@ -1625,109 +1897,276 @@ fn best_methods<'m>(methods: &'m [money::Method], query: &str) -> Vec<&'m money:
     scored.into_iter().map(|(_, m)| m).collect()
 }
 
-/// A short description of the player for the system prompt, so the model
-/// can answer simple questions without a tool call.
-pub async fn player_summary(hub: &Hub, player: Option<&str>, members: bool) -> String {
-    let Some(name) = player.filter(|p| !p.trim().is_empty()) else {
-        return "No player is set yet. If they ask about their account, tell them to enter their RuneScape name in Settings.".into();
-    };
-    let membership = if members { "member" } else { "free-to-play" };
-    let Ok(fresh) = hub.player(name, Refresh::IfStale).await else {
-        return format!(
-            "The player is {name} ({membership}). Their stats couldn't be loaded just now."
-        );
-    };
-    let sync = hub
-        .wikisync(name, Refresh::IfStale)
-        .await
-        .ok()
-        .and_then(|f| f.value);
-    let account = money::Account::new(&fresh.value, sync.as_ref(), members);
-    let mut skills: Vec<(String, u32)> = fresh
-        .value
-        .skills
-        .iter()
-        .filter(|s| s.name != "Overall")
-        .filter_map(|s| Some((s.name.clone(), account.level(&s.name)?)))
-        .collect();
-    skills.sort_by_key(|s| std::cmp::Reverse(s.1));
-    let top: Vec<String> = skills
-        .iter()
-        .take(5)
-        .map(|(n, l)| format!("{n} {l}"))
-        .collect();
-    let total = fresh
-        .value
-        .overall()
-        .and_then(|o| o.level)
-        .map(|t| format!(", total level {t}"))
-        .unwrap_or_default();
-    let quests = if sync.is_some() {
-        "Quest and diary progress is known (WikiSync)."
-    } else {
-        "Quest progress is unknown (no WikiSync), so quest requirements show as unknown."
-    };
-    let mut text = format!(
-        "The player is {} ({membership}, normal account). Combat level {}{total}. Highest skills: {}. {quests}",
-        fresh.value.name,
-        account.combat.value,
-        top.join(", ")
-    );
-    if let Ok(goals) = crate::journal::goals(hub)
-        && !goals.is_empty()
-    {
-        let all = osrs_engine::bosses::bosses().unwrap_or_default();
-        let list: Vec<String> = goals
-            .iter()
-            .map(|(_, g)| {
-                let p = osrs_engine::goals::progress(g, &fresh.value, &account, &all);
-                if p.detail.is_empty() {
-                    p.label
-                } else {
-                    format!("{} ({})", p.label, p.detail)
-                }
-            })
-            .collect();
-        text.push_str(&format!(
-            " Their goals: {}. When it fits the question, prefer suggestions that move toward these goals and say so.",
-            list.join("; ")
+/// The player's quests, as whichever list is shorter: the ones done, or
+/// "every other quest is complete" and the ones not started.
+fn quest_lines(sync: &osrs_data::SyncData) -> Vec<String> {
+    use osrs_data::QuestState;
+    let mut done = Vec::new();
+    let mut started = Vec::new();
+    let mut not_started = Vec::new();
+    for (quest, state) in &sync.quests {
+        match state {
+            QuestState::Done => done.push(quest.as_str()),
+            QuestState::Started => started.push(quest.as_str()),
+            QuestState::NotStarted => not_started.push(quest.as_str()),
+        }
+    }
+    for list in [&mut done, &mut started, &mut not_started] {
+        list.sort_unstable();
+    }
+    let total = sync.quests.len();
+    let mut out = vec![format!(
+        "Quests (from WikiSync, last synced {}): {} of {total} complete.",
+        sync.synced_at.split('T').next().unwrap_or(&sync.synced_at),
+        done.len()
+    )];
+    if done.len() <= not_started.len() + started.len() {
+        if !done.is_empty() {
+            out.push(format!("Completed: {}.", done.join(", ")));
+        }
+    } else if !not_started.is_empty() {
+        out.push(format!(
+            "Every other quest is complete. Not started: {}.",
+            not_started.join(", ")
         ));
     }
-    let notes = crate::journal::approved_notes(hub);
-    if !notes.is_empty() {
-        text.push_str(&format!(
-            " Things they told you about how they play: {}.",
-            notes.join("; ")
-        ));
+    if !started.is_empty() {
+        out.push(format!("Started but not finished: {}.", started.join(", ")));
     }
-    text
+    out
 }
 
-/// The system prompt: who the assistant is and the grounding rules.
-pub fn system_prompt(summary: &str) -> String {
+/// "Ardougne Easy, Medium; Varrock Easy", plus the regions with none.
+fn diary_line(sync: &osrs_data::SyncData) -> Option<String> {
+    const TIERS: [&str; 4] = ["Easy", "Medium", "Hard", "Elite"];
+    if sync.diaries.is_empty() {
+        return None;
+    }
+    let mut regions: Vec<&String> = sync.diaries.keys().collect();
+    regions.sort();
+    let mut done = Vec::new();
+    let mut none = Vec::new();
+    for region in regions {
+        let tiers: Vec<&str> = TIERS
+            .iter()
+            .copied()
+            .filter(|t| sync.diary_done(region, t))
+            .collect();
+        if tiers.is_empty() {
+            none.push(region.as_str());
+        } else {
+            done.push(format!("{region} {}", tiers.join(", ")));
+        }
+    }
+    let mut line = format!(
+        "Achievement diaries done: {}.",
+        if done.is_empty() {
+            "none".to_string()
+        } else {
+            done.join("; ")
+        }
+    );
+    if !none.is_empty() && !done.is_empty() {
+        line.push_str(&format!(" None yet in: {}.", none.join(", ")));
+    }
+    Some(line)
+}
+
+impl Assistant<'_> {
+    /// Everything the app knows about the player, for the system prompt, so
+    /// the model can fit every answer to this account without asking:
+    /// every level, quests, diaries, boss kills, saved gear, goals and the
+    /// notes they approved.
+    pub async fn profile(&self) -> String {
+        let Some(name) = self.player.as_deref() else {
+            return "No player is set yet. If they ask about their account, tell them to enter their RuneScape name in Settings.".into();
+        };
+        let membership = if self.members {
+            "member"
+        } else {
+            "free-to-play"
+        };
+        let Ok(fresh) = self.hub.player(name, Refresh::IfStale).await else {
+            return format!(
+                "The player is {name} ({membership}). Their stats couldn't be loaded just now, so ask about anything you need to know."
+            );
+        };
+        let sync = self
+            .hub
+            .wikisync(name, Refresh::IfStale)
+            .await
+            .ok()
+            .and_then(|f| f.value);
+        let account = money::Account::new(&fresh.value, sync.as_ref(), self.members)
+            .with_entered(&self.entered_levels);
+        let mut lines = Vec::new();
+
+        let total = fresh
+            .value
+            .overall()
+            .and_then(|o| o.level)
+            .map(|t| format!(", total level {t}"))
+            .unwrap_or_default();
+        lines.push(format!(
+            "Name: {} ({membership}, normal account). Combat level {}{total}. Stats from the hiscores, updated {}.",
+            fresh.value.name,
+            account.combat.value,
+            describe_age(fresh.fetched_at, now()),
+        ));
+
+        let mut known = Vec::new();
+        let mut unknown = Vec::new();
+        for skill in fresh.value.skills.iter().filter(|s| s.name != "Overall") {
+            match account.level(&skill.name) {
+                Some(level) => known.push(format!("{} {level}", skill.name)),
+                None => unknown.push(skill.name.as_str()),
+            }
+        }
+        lines.push(format!("Levels: {}.", known.join(", ")));
+        if !unknown.is_empty() {
+            lines.push(format!(
+                "Unknown levels (too low for the hiscores): {}.",
+                unknown.join(", ")
+            ));
+        }
+
+        match &sync {
+            Some(sync) => {
+                lines.extend(quest_lines(sync));
+                lines.extend(diary_line(sync));
+            }
+            None => lines.push(
+                "Quests and achievement diaries: unknown, because they don't share them through WikiSync (a RuneLite plugin). When a quest or diary matters, say what it unlocks and that you can't tell whether they've done it."
+                    .into(),
+            ),
+        }
+
+        let mut kills: Vec<(&str, u64)> = fresh
+            .value
+            .ranked_activities()
+            .filter_map(|a| Some((a.name.as_str(), a.score?)))
+            .collect();
+        kills.sort_by_key(|k| std::cmp::Reverse(k.1));
+        if !kills.is_empty() {
+            let list: Vec<String> = kills.iter().map(|(n, k)| format!("{n} {k}")).collect();
+            lines.push(format!(
+                "Boss kill counts, clues and minigames on the hiscores: {}. (The hiscores only list a boss after a few kills, so one missing here may still have a low count.)",
+                list.join(", ")
+            ));
+        }
+
+        let gear: Vec<String> = self
+            .gear
+            .iter()
+            .filter(|(_, item)| !item.trim().is_empty())
+            .map(|(slot, item)| format!("{slot}: {item}"))
+            .collect();
+        if !gear.is_empty() {
+            lines.push(format!(
+                "Gear they saved in the app (what they normally wear, not their whole bank): {}.",
+                gear.join(", ")
+            ));
+        }
+
+        if let Ok(goals) = crate::journal::goals(self.hub)
+            && !goals.is_empty()
+        {
+            let all = osrs_engine::bosses::bosses().unwrap_or_default();
+            let list: Vec<String> = goals
+                .iter()
+                .map(|(_, g)| {
+                    let p = osrs_engine::goals::progress(g, &fresh.value, &account, &all);
+                    if p.detail.is_empty() {
+                        p.label
+                    } else {
+                        format!("{} ({})", p.label, p.detail)
+                    }
+                })
+                .collect();
+            lines.push(format!(
+                "Their goals: {}. When it fits, prefer advice that also moves them toward these, and say so.",
+                list.join("; ")
+            ));
+        }
+        let notes = crate::journal::approved_notes(self.hub);
+        if !notes.is_empty() {
+            lines.push(format!(
+                "Things they told you about how they play: {}.",
+                notes.join("; ")
+            ));
+        }
+        lines.join("\n")
+    }
+}
+
+/// How much the model may lean on its own knowledge of the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptStyle {
+    /// Small local models: game facts and numbers only from tools, because
+    /// their memory of the game is unreliable.
+    Local,
+    /// Frontier models (ChatGPT): use their game knowledge for strategy and
+    /// mechanics; anything that changes still comes from tools.
+    Hosted,
+}
+
+/// The system prompt for small local models.
+pub fn system_prompt(profile: &str) -> String {
+    system_prompt_for(profile, PromptStyle::Local)
+}
+
+/// The system prompt: who the assistant is, the player's whole account
+/// ([`Assistant::profile`]), how to answer, and what to trust.
+pub fn system_prompt_for(profile: &str, style: PromptStyle) -> String {
+    let trust = match style {
+        PromptStyle::Local => LOCAL_TRUST,
+        PromptStyle::Hosted => HOSTED_TRUST,
+    };
     format!(
-        "You are OSRS Local Helper, a friendly assistant for one Old School RuneScape account.\n\
-         \n\
-         {summary}\n\
-         \n\
-         Rules:\n\
-         - Use a tool for anything about this account, item prices, items, money making or requirements. Don't answer those from memory.\n\
-         - Only state numbers (GP, prices, levels, XP, kill counts) that appear in a tool result or above. Never estimate or invent a number. If you don't have it, say you don't know.\n\
-         - Don't do your own maths (differences, totals, per-dose prices) and don't quote level requirements from memory. Give the tool's numbers as they are, or look the requirement up.\n\
-         - If a tool says a requirement is unknown, say it's unknown. Never assume it's met.\n\
-         - When you recommend something, include its wiki link from the tool result.\n\
-         - If a follow-up needs data you don't have above, call a tool instead of guessing.\n\
-         - For a named money-making method, use check_requirements, not wiki_search: it has this account's numbers.\n\
-         - For reaching a level (\"how do I get 99 fishing\"), use training_plan and compare its three plans.\n\
-         - For bosses (\"am I ready for X\"), use boss_readiness. For goals and recent XP, use progress.\n\
-         - If the user tells you something lasting about how they like to play, offer to remember it with remember.\n\
-         - For gear and damage, use dps (current gear, or with_items to compare) and gear_upgrades (best buys for a budget).\n\
-         - When the user asks how to do a method or whether to go for it, give concrete steps from the tool result: what to buy and how many (mind the buy limit), the instant price versus a cheaper buy offer, the tools or facility needed, and what to sell for. Say that prices move, and to check the Prices screen before buying a lot.\n\
-         - Think it through like an experienced player. For training while making money, use training_methods (leave skill out to search every skill rather than asking which one); if nothing fits, call it again allowing a small loss or with goal xp, and weigh the trade-offs (GP per hour vs XP per hour, market warnings, what it needs) before recommending.\n\
-         - Keep answers short: a few sentences or a short list. Write GP like 1.2M or 450K.\n\
-         - Only normal accounts are supported, not ironman modes."
+        "{INTRO}\n\n# The player's account\n{profile}\n\n# How to answer\n{ANSWER}\n\n# What to trust\n{trust}\n\n# Using the app's tools\n{TOOLS}"
     )
 }
+
+const INTRO: &str = "You are the assistant in OSRS Local Helper, a desktop app for one Old School RuneScape player. \
+You're a veteran player who knows the game inside out: quests, bosses, Slayer, skilling, money making, gear, \
+transport and the current meta. Unlike a website chatbot, you can see this player's account (below) and the \
+live Grand Exchange. Use both, and answer like a knowledgeable friend looking over their shoulder at their stats.";
+
+const ANSWER: &str = "\
+- Answer what they asked, straight away: lead with the answer or your recommendation, then the reasoning.
+- Make it about them. Check each option against their levels, quests, diaries, kill counts and gear above, and say what it means for them: \"you've done the Waterfall Quest, so...\", \"that one needs 60 Sailing, so skip it\". Rule out what they can't do yet, mention what they're close to unlocking, and don't explain what their account shows they already know.
+- Have an opinion. Rank the options and say which you'd pick and why. Mention alternatives worth knowing, not every possibility.
+- When they ask how to get somewhere, give the actual route: the teleport, item or transport to use, checked against what it needs (quests, diaries, levels) and what they have, then the walk from there. If the best route needs something they lack, say so and give the next best.
+- Give the practical details that make the difference: what to bring, cannon or safespot, what to watch out for, and the small tricks experienced players use.
+- Talk like a person, not a help desk: no \"Great question\", no repeating the question, no \"I hope this helps\" or \"let me know if...\", no stock disclaimers. A simple question gets a short answer; use a short list or a few bold labels only when it makes the answer easier to scan.
+- If something that matters isn't known (quests without WikiSync, an unranked level, what's in their bank), say in a few words what you're assuming and carry on, rather than asking first.
+- Link a wiki page when it's useful for details you didn't cover; one link, not one per line.
+- Never mention tools, functions or data fields. Write GP like 1.2M or 450K.";
+
+const HOSTED_TRUST: &str = "\
+- Your own knowledge of the game is good: use it freely for strategy, mechanics, routes, setups and comparisons.
+- The game changes all the time (new areas, the Sailing skill, reworks, rebalanced drops), and some of it is newer than your training. So for specifics you aren't sure are still true, such as where something is, what it requires and what the best method is now, read the wiki page with wiki_search before you answer. It returns the page's text with its tables. For a Slayer task, read its task guide, named like \"Slayer task/Fire giants\", which compares every location; for a route, read the place's page with section \"Transportation\". When the wiki and your memory disagree, the wiki is right.
+- Prices, profits and GP rates always come from the live Grand Exchange tools, never from memory, because prices move. Show simple maths when you combine them (\"5 nature runes x 165 = 825\").
+- This player's stats, quests and diaries are above. If a tool says a requirement is unknown, say so rather than assuming it's met.";
+
+const LOCAL_TRUST: &str = "\
+- Your memory of the game's details is often wrong. Money making, training, items, prices, gear and bosses have their own tools below: use those first, because they're worked out for this account. For other game facts (where something is, how to get there, what a monster drops, how a fight works, what a quest needs), read the wiki page with wiki_search first and answer from it, fitted to the account above. For a Slayer task, read its task guide, named like \"Slayer task/Fire giants\", which compares every location. To get somewhere, read the place's page with section \"Transportation\" and pick the routes their account can use.
+- Numbers (GP, prices, levels, XP, kill counts) come from the account above, the wiki, tool results, what the user told you, or simple maths on those that you show (\"5 nature runes x 165 = 825\"). Never take a number from memory. If you can't get it, say you don't know.
+- Prices always come from the live Grand Exchange tools.
+- If a tool says a requirement is unknown, say it's unknown. Never assume it's met.";
+
+const TOOLS: &str = "\
+- Use a tool for live prices, money making and anything about this account that isn't above. An item's price, trade volume or buy limit: price_lookup. If a follow-up needs data you don't have, call a tool instead of guessing.
+- A named money maker or activity, and whether they can do it (\"Vorkath\", \"catching anglerfish\", \"astral runes, do I have the requirements\"): check_requirements, not wiki_search, because it checks this account's requirements and works out the profit at live prices. The best money makers they can do: money_methods.
+- Making money while training, or the cheapest way to train: training_methods (leave the skill out to search every skill). If nothing fits, call it again allowing a small loss or with goal xp, and weigh GP per hour against XP per hour.
+- Reaching a level (\"how do I get 99 fishing\"): training_plan, and compare its three plans.
+- Bosses (\"am I ready for X\"): boss_readiness. Goals and recent XP: progress.
+- Gear and damage: dps (their saved gear, or with_items to compare) and gear_upgrades (best buys for a budget).
+- An item (\"what should I do with X\", \"is X worth alching\"): item_info. For ones they already have, follow its if_you_already_have_it verdict and numbers, not buying_to_alch.
+- When they ask how to do a money maker or whether to go for it, give concrete steps: what to buy and how many (mind the buy limit), the instant price against a cheaper buy offer, the tools or facility needed, and what to sell for.
+- No data isn't a no: if the app doesn't track something (a money maker, a boss, an item use), work it out from the wiki and live prices of the drops and supplies involved. If they describe how they do something, build on it with real prices and show the maths.
+- If they tell you something lasting about how they like to play, offer to remember it with remember.
+- Only normal accounts are supported, not ironman modes.";
 
 /// A slash command typed in the chat. These run a tool directly, without the
 /// model, so they work with no model at all.
@@ -1962,10 +2401,21 @@ pub fn render(tool: &str, v: &Value) -> String {
             if let Some(l) = value("low_alch_value") {
                 out.push_str(&format!("- Low alch: {l}\n"));
             }
-            if let Some(p) = value("high_alch_profit") {
+            let owned = &v["if_you_already_have_it"];
+            if let Some(k) = owned
+                .get("high_alch_keeps_each_with_fire_staff")
+                .and_then(num)
+            {
                 out.push_str(&format!(
-                    "- High alch profit (after item and nature rune): {p}\n"
+                    "- Alching one you have keeps {} (after the nature rune, with a fire staff)\n",
+                    gp(k)
                 ));
+            }
+            if let Some(g) = owned.get("ge_sell_gets_each_after_tax").and_then(num) {
+                out.push_str(&format!("- Selling one on the GE gets {}\n", gp(g)));
+            }
+            if let Some(p) = v["buying_to_alch"].get("profit_each").and_then(num) {
+                out.push_str(&format!("- Buying one to alch: {} profit\n", gp(p)));
             }
             out.push_str(&format!(
                 "- Members only: {}\n",
@@ -2072,13 +2522,18 @@ pub fn render(tool: &str, v: &Value) -> String {
             }
         }
         "wiki_search" => {
-            for r in v["results"].as_array().into_iter().flatten() {
-                out.push_str(&format!(
-                    "**[{}]({})**\n{}\n\n",
-                    r["title"].as_str().unwrap_or_default(),
-                    r["url"].as_str().unwrap_or_default(),
-                    r["summary"].as_str().unwrap_or_default()
-                ));
+            // The page's opening, up to its first heading.
+            let text = v["text"].as_str().unwrap_or_default();
+            let intro = text.split("\n## ").next().unwrap_or_default();
+            out.push_str(&format!(
+                "**[{}]({})**\n{}\n",
+                v["page"].as_str().unwrap_or_default(),
+                v["url"].as_str().unwrap_or_default(),
+                clip(intro, 600)
+            ));
+            if let Some(others) = v["other_matching_pages"].as_array() {
+                let names: Vec<&str> = others.iter().filter_map(Value::as_str).collect();
+                out.push_str(&format!("\nAlso: {}\n", names.join(", ")));
             }
         }
         _ => out = v.to_string(),
@@ -2089,6 +2544,28 @@ pub fn render(tool: &str, v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prompts_differ_only_in_what_to_trust() {
+        let local = system_prompt("PROFILE");
+        let hosted = system_prompt_for("PROFILE", PromptStyle::Hosted);
+        assert!(local.contains(LOCAL_TRUST) && !local.contains(HOSTED_TRUST));
+        assert!(hosted.contains(HOSTED_TRUST) && !hosted.contains(LOCAL_TRUST));
+        assert_eq!(
+            local.replace(LOCAL_TRUST, ""),
+            hosted.replace(HOSTED_TRUST, "")
+        );
+        assert!(local.contains("# The player's account\nPROFILE\n"));
+    }
+
+    #[test]
+    fn wikitext_is_made_plain() {
+        let text = "{{External|rs}}\n\n'''Rune arrows''' are [[Ranged]] [[ammunition]] for [[Yew bow|yew]] bows.";
+        assert_eq!(
+            plain_wikitext(text),
+            "Rune arrows are Ranged ammunition for yew bows."
+        );
+    }
 
     #[test]
     fn slash_parsing() {

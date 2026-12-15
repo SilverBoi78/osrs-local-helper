@@ -2,6 +2,7 @@ import { api } from "../api.js";
 import { ago, busy, h, icon } from "../dom.js";
 import { icons } from "../icons.js";
 import { aiSetup } from "./ai-setup.js";
+import { PRIVACY, signInButton } from "./chatgpt.js";
 
 const WIKISYNC_URL = "https://oldschool.runescape.wiki/w/RS:SYNC";
 
@@ -141,29 +142,57 @@ export function onboarding(ctx) {
     }
   }
 
-  // Step 3: the optional AI model.
+  // Step 3: connect ChatGPT for the chat, or skip. A local model is an
+  // experimental alternative, folded away.
   function stepModel() {
-    const ready = !!ctx.info?.model;
-    const finish = h("button", { class: `btn block ${ready ? "primary" : ""}` }, ready ? "Finish" : "Skip for now");
+    const finish = h("button", { class: "btn block ghost-border" }, "Skip for now");
     finish.addEventListener("click", () => ctx.start());
-    const skip = h("p", { class: "fineprint", style: { marginTop: "12px" } }, "You can change this any time in Settings.");
+    const ready = () => {
+      finish.textContent = "Finish";
+      finish.classList.add("primary");
+    };
+    const connect = h("div");
+    const drawConnect = (status) => {
+      if (status?.signedIn && status.planUsage) {
+        connect.replaceChildren(
+          h("div", { class: "notice good" }, icon(icons.check), h("div", { class: "grow" }, h("div", { class: "notice-title" }, "ChatGPT connected"), h("p", {}, status.email ?? "You're all set."))),
+        );
+        ready();
+      } else {
+        connect.replaceChildren(signInButton(ctx, { block: true, onDone: drawConnect }));
+      }
+    };
+    drawConnect(null);
+    api.chatgptStatus().then(drawConnect, () => {});
+
+    const local = h(
+      "details",
+      { class: "experimental compact" },
+      h("summary", {}, icon(icons.chevron), h("span", { class: "grow" }, "Use a local model instead"), h("span", { class: "badge warn" }, "Experimental")),
+      h("div", { class: "experimental-body" }),
+    );
+    local.addEventListener("toggle", () => {
+      const body = local.querySelector(".experimental-body");
+      if (!local.open || body.childElementCount) return;
+      body.append(
+        h("p", { class: "hint", style: { marginBottom: "12px" } }, "Runs on your computer, with no guarantee of quality: local models can be slow and get things wrong."),
+        aiSetup(ctx, { onChange: ready }),
+      );
+    });
 
     frame(
       3,
-      h("h1", {}, "Local AI (optional)"),
+      h("h1", {}, "Chat about your account"),
       h(
         "p",
         { class: "lead" },
-        "Want to chat about your account? Pick a local AI model. It runs on your computer, and everything else works without one.",
+        "Ask in plain words and get answers from your stats, live prices and the wiki. Connect your ChatGPT Plus or Pro plan to turn it on. Everything else works without it.",
       ),
-      aiSetup(ctx, {
-        onChange: () => {
-          finish.textContent = "Finish";
-          finish.classList.add("primary");
-        },
-      }),
+      connect,
+      h("p", { class: "hint", style: { marginTop: "10px" } }, PRIVACY),
       h("div", { style: { marginTop: "18px" } }, finish),
-      skip,
+      local,
+      h("p", { class: "fineprint", style: { marginTop: "12px" } }, "You can change this any time in Settings."),
     );
   }
 }

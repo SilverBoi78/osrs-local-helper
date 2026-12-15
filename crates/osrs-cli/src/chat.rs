@@ -5,10 +5,12 @@
 use std::io::{BufRead, IsTerminal, Write};
 
 use anyhow::Result;
-use osrs_llm::{AgentConfig, AgentEvent, Conversation, OpenAiClient, choose_target, run_turn};
+use osrs_llm::{
+    AgentConfig, AgentEvent, Backend, Conversation, OpenAiClient, choose_target, run_turn,
+};
 use osrs_store::{Config, Hub};
 use osrs_tools::assistant::{SLASH_HELP, run_slash};
-use osrs_tools::{Assistant, Slash, player_summary, system_prompt};
+use osrs_tools::{Assistant, PromptStyle, Slash, system_prompt_for};
 
 struct Style {
     dim: &'static str,
@@ -32,32 +34,90 @@ fn style() -> Style {
     }
 }
 
+/// What answers the chat: the backend, the model id and a label for it.
+struct Session {
+    backend: Backend,
+    model: String,
+    label: String,
+    style: PromptStyle,
+}
+
+/// The ChatGPT plan, if the player signed in with ChatGPT (in the desktop
+/// app's Settings).
+async fn chatgpt_session(
+    http: &osrs_data::reqwest::Client,
+    config: &Config,
+    model: Option<String>,
+) -> Result<Session, String> {
+    let path = osrs_store::paths::chatgpt_file().map_err(|e| e.to_string())?;
+    let auth = std::sync::Arc::new(osrs_llm::chatgpt::ChatGpt::load(http.clone(), path));
+    if !auth.status().await.signed_in {
+        return Err("not signed in to ChatGPT. Sign in under Settings in the desktop app".into());
+    }
+    let model = match model.or_else(|| config.model.chatgpt_model.clone()) {
+        Some(m) => m,
+        None => auth
+            .models()
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .map(|m| m.slug)
+            .ok_or("the ChatGPT account lists no models")?,
+    };
+    Ok(Session {
+        backend: Backend::ChatGpt(osrs_llm::responses::ResponsesClient::new(
+            http.clone(),
+            auth,
+        )),
+        model,
+        label: "your ChatGPT plan".into(),
+        style: PromptStyle::Hosted,
+    })
+}
+
 pub async fn chat(
     config: &Config,
     hub: &Hub,
     question: Option<String>,
     model: Option<String>,
     endpoint: Option<String>,
+    chatgpt: bool,
 ) -> Result<()> {
     let st = style();
     let http = osrs_data::client()?;
-    let endpoint = endpoint.or_else(|| config.model.endpoint.clone());
-    let model = model.or_else(|| config.model.model.clone());
-    let target = choose_target(&http, endpoint.as_deref(), model.as_deref()).await;
+    // `--chatgpt`, or ChatGPT chosen in Settings and no local server named.
+    let use_chatgpt = chatgpt || (config.model.uses_chatgpt() && endpoint.is_none());
+    let session: Result<Session, String> = if use_chatgpt {
+        chatgpt_session(&http, config, model).await
+    } else {
+        let endpoint = endpoint.or_else(|| config.model.endpoint.clone());
+        let model = model.or_else(|| config.model.model.clone());
+        choose_target(&http, endpoint.as_deref(), model.as_deref())
+            .await
+            .map(|t| Session {
+                backend: Backend::Local(OpenAiClient::new(http.clone(), t.server.base_url.clone())),
+                model: t.model,
+                label: t.server.label,
+                style: PromptStyle::Local,
+            })
+            .map_err(|e| e.to_string())
+    };
+    let style = session
+        .as_ref()
+        .map(|s| s.style)
+        .unwrap_or(PromptStyle::Local);
     let assistant = Assistant::new(hub, config.player.name.clone(), config.player.is_member())
         .with_gear(config.gear.clone(), config.combat.clone())
-        .with_levels(config.levels.clone());
+        .with_levels(config.levels.clone())
+        .with_style(style);
 
-    let client = target
-        .as_ref()
-        .ok()
-        .map(|t| OpenAiClient::new(http.clone(), t.server.base_url.clone()));
     let one_shot = question.is_some();
     if !one_shot {
-        match &target {
-            Ok(t) => println!(
+        match &session {
+            Ok(s) => println!(
                 "{}Chatting with {} on {}.{} Type /help for commands that skip the model, /exit to quit.",
-                st.dim, t.model, t.server.label, st.reset
+                st.dim, s.model, s.label, st.reset
             ),
             Err(e) => println!(
                 "{}No AI model: {e}.{} Slash commands still work; type /help.",
@@ -66,13 +126,7 @@ pub async fn chat(
         }
     }
 
-    let summary = player_summary(
-        hub,
-        config.player.name.as_deref(),
-        config.player.is_member(),
-    )
-    .await;
-    let system = system_prompt(&summary);
+    let system = system_prompt_for(&assistant.profile().await, style);
     let mut history = Conversation::default();
     let stdin = std::io::stdin();
     let mut pending = question;
@@ -117,20 +171,23 @@ pub async fn chat(
             continue;
         }
 
-        let (Ok(target), Some(client)) = (&target, &client) else {
-            match &target {
-                Err(e) => println!("No AI model: {e}. Try a slash command such as /money."),
-                Ok(_) => unreachable!(),
+        let session = match &session {
+            Ok(s) => s,
+            Err(e) => {
+                println!("No AI model: {e}. Try a slash command such as /money.");
+                continue;
             }
-            continue;
         };
 
-        let agent = AgentConfig::new(target.model.clone());
+        let agent = match session.style {
+            PromptStyle::Hosted => AgentConfig::hosted(session.model.clone()),
+            PromptStyle::Local => AgentConfig::new(session.model.clone()),
+        };
         let mut thinking_shown = false;
         let mut printed_text = false;
         let mut stdout = std::io::stdout();
         let result = run_turn(
-            client,
+            &session.backend,
             &assistant,
             &agent,
             &system,

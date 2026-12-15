@@ -12,4 +12,4 @@ pub mod money;
 pub mod plan;
 pub mod training;
 
-pub use assistant::{Assistant, Slash, player_summary, system_prompt};
+pub use assistant::{Assistant, PromptStyle, Slash, system_prompt, system_prompt_for};

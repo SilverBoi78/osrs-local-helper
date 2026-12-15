@@ -6,7 +6,7 @@
 
 **A free, open-source helper for Old School RuneScape that runs on your own computer.**
 
-It reads your public stats, live Grand Exchange prices and wiki data, works out what *your* account can actually do, and answers questions through a local AI model.
+It reads your public stats, live Grand Exchange prices and wiki data, works out what *your* account can actually do, and answers questions through ChatGPT.
 
 [![CI](https://github.com/SilverBoi78/osrs-local-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/SilverBoi78/osrs-local-helper/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/SilverBoi78/osrs-local-helper)](https://github.com/SilverBoi78/osrs-local-helper/releases/latest)
@@ -23,7 +23,7 @@ It reads your public stats, live Grand Exchange prices and wiki data, works out 
 - **Plan.** From your level to a target three ways (fastest, cheapest, most AFK), with hours and GP.
 - **Gear.** Your DPS against any monster, and the best setup for your budget in the style you pick.
 - **Goals and bosses.** Set goals and see the next step for each. Boss readiness shows Ready, Almost or Not yet, with what's missing.
-- **Ask in plain English.** "Best money for me?", "can I do Vorkath?". A local model picks the right tool, and every number comes from the app, not the model.
+- **Ask in plain English.** "Best money for me?", "can I do Vorkath?". The AI picks the right tool, and every number comes from the app, not the AI.
 
 Quests and diaries count too if you use [WikiSync](https://oldschool.runescape.wiki/w/RS:SYNC). Everything works without an AI model as well.
 
@@ -72,11 +72,15 @@ osrs --help                 # everything else
 
 </details>
 
-## Local AI (optional)
+## AI chat (optional)
 
-The app talks to a model **runner** on your computer: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), [llama.cpp](https://github.com/ggml-org/llama.cpp) or anything else OpenAI-compatible. The runner handles your GPU, so any GPU it supports works, and small models run without one.
+The chat uses your **ChatGPT Plus or Pro plan**: open **Settings → AI chat** and choose **Continue with ChatGPT**. Your questions and account stats are sent to OpenAI; everything else stays on your computer. The rest of the app works without it.
 
-Open **Settings → Local AI model** and the app checks your hardware, suggests a model that fits and downloads it. If Ollama or LM Studio is installed but not running, the app offers to start it, and can start it every time it opens (it stops it again when you close the app). **Gemma 4 E4B** is the current pick: it's small enough for most GPUs, fast, and made up no numbers in our tests. Model results are in [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval).
+### Your own model (experimental)
+
+You can also try a local model instead, with **no guarantee of quality**: local models can be slow and get things wrong, especially small ones. The app talks to a model **runner** on your computer: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), [llama.cpp](https://github.com/ggml-org/llama.cpp) or anything else OpenAI-compatible. The runner handles your GPU, so any GPU it supports works, and small models run without one.
+
+Open **Settings → AI chat → Use your own model** and the app checks your hardware, suggests a model that fits and downloads it. If Ollama or LM Studio is installed but not running, the app offers to start it, and can start it every time it opens (it stops it again when you close the app). **Gemma 4 E4B** is the current pick: it's small enough for most GPUs, fast, and made up no numbers in our tests. Model results are in [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-model-with-the-chat-eval).
 
 ## Help us test
 

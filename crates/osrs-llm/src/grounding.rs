@@ -15,16 +15,40 @@ pub struct Written {
     pub value: f64,
     /// The size of the last digit written: 1.5M is precise to 100K.
     pub unit: f64,
+    /// Written as an amount of GP: "1.5M", "450k", "825 gp", "300 coins".
+    pub money: bool,
+}
+
+/// Which numbers in an answer must be backed by the data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NumberCheck {
+    /// Every number: for small models, whose memory of the game is unreliable.
+    #[default]
+    All,
+    /// Only GP amounts: for frontier models, which know the game's fixed
+    /// numbers (levels, XP, hit points) but can't know today's prices.
+    Money,
 }
 
 /// Numbers in `answer` that none of `sources` back up.
 pub fn ungrounded(answer: &str, sources: &[&str], values: &[&Value]) -> Vec<String> {
+    ungrounded_with(answer, sources, values, NumberCheck::All)
+}
+
+/// [`ungrounded`], checking only the numbers `check` asks for.
+pub fn ungrounded_with(
+    answer: &str,
+    sources: &[&str],
+    values: &[&Value],
+    check: NumberCheck,
+) -> Vec<String> {
     let mut known: Vec<Written> = sources.iter().flat_map(|s| scan(s, true)).collect();
     for value in values {
         collect_json(value, &mut known);
     }
     numbers(answer)
         .into_iter()
+        .filter(|n| check == NumberCheck::All || n.money)
         .filter(|n| !(n.value.fract() == 0.0 && n.value.abs() < 10.0))
         .filter(|n| {
             !known.iter().any(|k| {
@@ -46,6 +70,7 @@ fn collect_json(value: &Value, out: &mut Vec<Written>) {
                     text: n.to_string(),
                     value: v,
                     unit: if v.fract() == 0.0 { 1.0 } else { 0.01 },
+                    money: false,
                 });
             }
         }
@@ -137,10 +162,25 @@ fn scan(text: &str, exact: bool) -> Vec<Written> {
                 .to_string(),
             value,
             unit,
+            money: scale.is_some() || names_money(&chars, end),
         });
         i = end.max(start + 1);
     }
     out
+}
+
+/// Whether "gp", "coins" or "gold" follows the number at `at`.
+fn names_money(chars: &[char], at: usize) -> bool {
+    let rest: String = chars[at..]
+        .iter()
+        .take(8)
+        .collect::<String>()
+        .to_lowercase();
+    let rest = rest.trim_start();
+    ["gp", "coins", "gold"].iter().any(|word| {
+        rest.strip_prefix(word)
+            .is_some_and(|after| after.chars().next().is_none_or(|c| !c.is_alphanumeric()))
+    })
 }
 
 /// A multiplier after a number: `k`, `m`, `b`, `mil`, `million`, ...
@@ -221,6 +261,22 @@ mod tests {
         assert!(ungrounded("Roughly 3.1M/hr, the whip is 1.41M.", &[], &[t]).is_empty());
         assert!(ungrounded("It makes 3,082,331 gp/hr", &[], &[t]).is_empty());
         assert!(ungrounded("Around 3 million per hour.", &[], &[t]).is_empty());
+    }
+
+    #[test]
+    fn money_check_ignores_game_numbers() {
+        let tool = json!({"buy": 1_412_000});
+        let t = &tool;
+        let answer =
+            "You need 46 Agility and 875 coins; the whip is 1.41M, a pie 2,500 gp, a bow 3.2M.";
+        assert_eq!(
+            ungrounded(answer, &[], &[t]),
+            vec!["46", "875", "2,500", "3.2M"]
+        );
+        assert_eq!(
+            ungrounded_with(answer, &[], &[t], NumberCheck::Money),
+            vec!["875", "2,500", "3.2M"]
+        );
     }
 
     #[test]
