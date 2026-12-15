@@ -84,7 +84,7 @@ export async function mock(cmd, args = {}) {
   switch (cmd) {
     case "app_info":
       return {
-        version: "0.1.0", playerName: state.player, members: true, modelEndpoint: state.endpoint, model: state.model,
+        version: "0.1.1", playerName: state.player, members: true, modelEndpoint: state.endpoint, model: state.model,
         chatProvider: state.provider, chatgptSignedIn: !!state.chatgpt, chatgptModel: state.chatgpt?.model ?? null,
         configPath: "~/.config/osrs-local-helper/config.toml", dataDir: "~/.local/share/osrs-local-helper",
       };

@@ -3104,7 +3104,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-data"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "reqwest",
  "serde",
@@ -3134,7 +3134,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "osrs-data",
  "osrs-engine",
@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "insta",
  "osrs-data",
@@ -3164,7 +3164,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-eval"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3182,7 +3182,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-llm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "futures",
@@ -3202,7 +3202,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "osrs-data",
@@ -3219,7 +3219,7 @@ dependencies = [
 
 [[package]]
 name = "osrs-tools"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "osrs-data",
  "osrs-engine",
