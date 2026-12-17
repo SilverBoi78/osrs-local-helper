@@ -30,6 +30,13 @@ export function chat(ctx) {
   // The conversation survives switching screens.
   ctx.chat ??= { messages: [], status: null, busy: false };
   const state = ctx.chat;
+  // The element parts of each message on screen, so a streaming reply is
+  // patched in place. Rebuilding it on every word restarted its fade-in
+  // animation, which made the text flicker.
+  const views = new WeakMap();
+  // Messages waiting for the next frame's patch.
+  const queued = new Set();
+  let frame = 0;
 
   const statusEl = h("div", { class: "chat-model" });
   const newChat = h(
@@ -171,14 +178,56 @@ export function chat(ctx) {
     if (m.role === "user") {
       return h("div", { class: "msg user" }, h("div", { class: "bubble" }, m.text));
     }
-    const body = h("div", { class: "msg-body" });
-    if (m.text) body.innerHTML = markdown(m.text);
-    else if (m.pending) body.append(h("div", { class: "typing" }, h("span"), h("span"), h("span")));
-    return h(
-      "div",
-      { class: `msg assistant${m.error ? " error" : ""}` },
-      m.tools.length ? h("div", { class: "tool-chips" }, m.tools.map(toolChip)) : null,
-      body,
+    const view = {
+      root: h("div", { class: "msg assistant" }),
+      chips: h("div", { class: "tool-chips" }),
+      body: h("div", { class: "msg-body" }),
+      extras: h("div", { class: "msg-extras" }),
+      chipEls: [],
+      shown: null,
+    };
+    view.root.append(view.chips, view.body, view.extras);
+    views.set(m, view);
+    update(m);
+    return view.root;
+  }
+
+  /** Bring an assistant message's element up to date, touching only what changed. */
+  function update(m) {
+    const view = views.get(m);
+    if (!view) return;
+    view.root.classList.toggle("error", !!m.error);
+
+    // Tool chips: keep each chip's element, so finished ones don't animate again.
+    view.chips.hidden = !m.tools.length;
+    m.tools.forEach((t, i) => {
+      const key = `${t.name}|${t.running}|${t.ok}|${t.summary ?? ""}`;
+      let chip = view.chipEls[i];
+      if (!chip) {
+        chip = view.chipEls[i] = { el: h("span", { class: "tool-chip" }), key: null };
+        view.chips.append(chip.el);
+      }
+      if (chip.key !== key) {
+        chip.key = key;
+        drawChip(chip.el, t);
+      }
+    });
+
+    // Body: re-render the markdown only when the text changed.
+    const shown = m.text ? `t:${m.stale ? 1 : 0}:${m.text}` : m.pending ? "typing" : "";
+    if (view.shown !== shown) {
+      view.shown = shown;
+      view.body.classList.toggle("stale", !!(m.text && m.stale));
+      if (m.text) view.body.innerHTML = markdown(m.text);
+      else if (m.pending) view.body.replaceChildren(h("div", { class: "typing" }, h("span"), h("span"), h("span")));
+      else view.body.replaceChildren();
+    }
+
+    if (!m.pending) view.extras.replaceChildren(...extras(m));
+  }
+
+  function extras(m) {
+    return [
       m.ungrounded?.length
         ? h(
             "p",
@@ -190,7 +239,7 @@ export function chat(ctx) {
       m.slash ? h("p", { class: "msg-note faint" }, "Answered without the AI model.") : null,
       ...(m.pendingNotes ?? []).map((n) => noteCard(m, n)),
       m.noteResult ? h("p", { class: "msg-note faint" }, m.noteResult) : null,
-    );
+    ].filter(Boolean);
   }
 
   /** "Remember this?" with Save / No, for a note the model asked to keep. */
@@ -198,7 +247,7 @@ export function chat(ctx) {
     const done = (text) => {
       m.pendingNotes = m.pendingNotes.filter((x) => x.id !== n.id);
       m.noteResult = text;
-      redrawAll();
+      update(m);
     };
     return h(
       "div",
@@ -210,28 +259,34 @@ export function chat(ctx) {
     );
   }
 
-  function redrawAll() {
-    log.replaceChildren(...state.messages.map(messageEl));
-  }
-
-  function toolChip(t) {
+  function drawChip(el, t) {
     const label = TOOL_LABELS[t.name] ?? t.name;
     const mark = t.running ? icon(icons.refresh, "spin") : icon(t.ok ? icons.check : icons.cross);
-    return h(
-      "span",
-      { class: `tool-chip${t.running ? " running" : ""}${t.ok === false ? " failed" : ""}`, title: t.summary || label },
+    el.className = `tool-chip${t.running ? " running" : ""}${t.ok === false ? " failed" : ""}`;
+    el.title = t.summary || label;
+    el.replaceChildren(
       mark,
       h("span", {}, label),
-      t.summary && !t.running ? h("span", { class: "tool-detail" }, t.summary) : null,
+      ...(t.summary && !t.running ? [h("span", { class: "tool-detail" }, t.summary)] : []),
     );
   }
 
-  function redrawLast() {
-    const last = state.messages.at(-1);
-    const el = log.lastElementChild;
-    if (!last || !el) return drawAll();
-    el.replaceWith(messageEl(last));
-    scrollDown();
+  /** Patch a message on the next frame: many streamed words become one repaint. */
+  function schedule(m) {
+    queued.add(m);
+    frame ||= requestAnimationFrame(flush);
+  }
+  function flush() {
+    frame = 0;
+    const follow = nearBottom();
+    for (const m of queued) update(m);
+    queued.clear();
+    if (follow) scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  /** Only follow the answer down if the reader hasn't scrolled up to read. */
+  function nearBottom() {
+    return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
   }
 
   function scrollDown() {
@@ -256,19 +311,34 @@ export function chat(ctx) {
     grow();
     state.busy = true;
     send.disabled = true;
-    state.messages.push({ role: "user", text });
+    const first = !state.messages.length;
+    const question = { role: "user", text };
     const answer = { role: "assistant", text: "", tools: [], pending: true };
-    state.messages.push(answer);
-    drawAll();
+    state.messages.push(question, answer);
+    if (first) {
+      drawAll();
+    } else {
+      // Add just the new pair, so earlier messages don't fade in again.
+      log.append(messageEl(question), messageEl(answer));
+      scrollDown();
+    }
 
     try {
       const reply = await api.chatSend(text, (event) => {
+        // A streamed word can land after the final reply; don't add it twice.
+        if (!answer.pending) return;
         switch (event.kind) {
           case "text":
+            if (answer.stale) {
+              answer.text = "";
+              answer.stale = false;
+            }
             answer.text += event.text;
             break;
           case "clearText":
-            answer.text = "";
+            // Leave the old text up, dimmed, until new text replaces it:
+            // blanking it at once made the reply blink.
+            if (answer.text) answer.stale = true;
             break;
           case "toolStart":
             answer.tools.push({ id: event.id, name: event.name, running: true });
@@ -282,7 +352,7 @@ export function chat(ctx) {
           default:
             return;
         }
-        redrawLast();
+        schedule(answer);
       });
       answer.text = reply.answer;
       answer.ungrounded = reply.ungrounded;
@@ -293,10 +363,11 @@ export function chat(ctx) {
       answer.error = true;
     } finally {
       answer.pending = false;
+      answer.stale = false;
       for (const t of answer.tools) t.running = false;
       state.busy = false;
       send.disabled = false;
-      redrawLast();
+      schedule(answer);
       input.focus();
     }
   }

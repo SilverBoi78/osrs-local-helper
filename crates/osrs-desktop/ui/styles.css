@@ -771,6 +771,7 @@ details.advanced > div { margin-top: 14px; }
 }
 .msg.assistant { align-self: stretch; }
 .msg.error .msg-body { color: var(--bad); }
+.msg-body.stale { color: var(--text-muted); }
 
 .msg-body { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
 .msg-body p { margin: 0 0 10px; }
